@@ -1,0 +1,78 @@
+name: 补充新巡礼点位 / Submit New Pilgrimage Spot
+description: 提交《恋狱》《壳之少女》《虚之少女》《天之少女》的新增巡礼点位或考据线索
+title: "[新点位] "
+labels: ["new-spot", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢共同完善《Innocent Grey 昭和四部曲圣地巡礼档案》！
+        请尽量提供可公开核验的参考链接；严禁上传商业游戏原图 CG 或未经授权的博主实拍图。
+  - type: checkboxes
+    id: works
+    attributes:
+      label: 关联作品
+      options:
+        - label: 《恋狱～月狂病～》(cartagra)
+        - label: 《壳之少女》(kara1)
+        - label: 《虚之少女》(kara2)
+        - label: 《天之少女》(kara3)
+  - type: input
+    id: spot_name
+    attributes:
+      label: 点位名称（中文 / 日文原名）
+      placeholder: 例如：旧岩崎邸庭园 / 旧岩崎邸庭園
+    validations:
+      required: true
+  - type: input
+    id: coords
+    attributes:
+      label: 地址或 Google Maps 经纬度
+      placeholder: 例如：35.7124, 139.7673（或附上 Google Maps 链接）
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: 当前开放状态
+      options:
+        - 正常开放
+        - 限时或需预约
+        - 仅限外观远观
+        - 已闭店或拆迁
+        - 私有禁入或避雷
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 考据主线分类
+      options:
+        - 原CG取景巡礼 (cg_pilgrimage)
+        - 历史原型参考 (historical_prototype)
+    validations:
+      required: true
+  - type: dropdown
+    id: confidence
+    attributes:
+      label: 考据置信度建议（3 级）
+      options:
+        - 高-多源交叉确认
+        - 中-单源明确考据
+        - 低-出处存疑或推测
+    validations:
+      required: true
+  - type: textarea
+    id: scene_info
+    attributes:
+      label: 作品内出场章节、角色与场景说明（涉及剧透请注明）
+      placeholder: 请写明对应篇章/路线、角色、剧情场景、是否剧透以及推荐拍摄机位角度
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: 公开参考来源 URL
+      placeholder: 请粘贴日文/中文巡礼博客、Anitabi、官网或 Google Maps 链接
+    validations:
+      required: true

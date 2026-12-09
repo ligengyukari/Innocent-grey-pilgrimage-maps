@@ -1,0 +1,29 @@
+# Generated standalone shareable bundle (keep web/ deploy dir clean)
+dist/
+
+# Local private game CG screenshots (never commit commercial game assets)
+web/assets_local/*
+!web/assets_local/.gitkeep
+
+# Legacy local asset drop-ins (keep README only)
+web/assets/*.jpg
+web/assets/*.jpeg
+web/assets/*.png
+web/assets/*.webp
+
+# Temporary caches & Python artifacts
+raw/*.tmp
+raw/*.cache
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log

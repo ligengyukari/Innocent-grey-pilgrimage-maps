@@ -1,0 +1,19 @@
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+
+本仓库中的巡礼考据文本、结构化数据集（`data/spots.json`、`web/data.js`、`raw/*.md`、`output/*.md`、`output/*.csv`）除另有注明的第三方引用链接与 Wikimedia 开源实景图外，均采用 **知识共享 署名-非商业性使用-相同方式共享 4.0 国际许可协议（CC BY-NC-SA 4.0）** 发布。
+
+您可以自由地：
+- **共享**：在任何媒介以任何形式复制、发行本作品。
+- **演绎**：修改、转换或以本作品为基础进行创作。
+
+惟须遵守下列条件：
+- **署名（Attribution）**：您必须给出适当的署名，提供指向本许可协议的链接，同时标明是否对原始作品作了修改。
+- **非商业性使用（NonCommercial）**：您不得将本作品用于商业目的。
+- **相同方式共享（ShareAlike）**：如果您再混合、转换或者基于本作品进行创作，您必须基于与原先许可协议相同的许可协议分发您贡献的作品。
+
+完整法律文本请参阅：
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+第三方权利声明：
+- 本项目不收录任何商业游戏原画、立绘或 CG 文件，所有作品名称与角色版权归 Innocent Grey（有限会社グングニル）所有。
+- 实景照片均仅链接 Wikimedia Commons / Wikipedia 自由许可图源，各自适用其原图注明的自由许可协议（如 CC BY / CC BY-SA / Public Domain）并保留原作者署名。

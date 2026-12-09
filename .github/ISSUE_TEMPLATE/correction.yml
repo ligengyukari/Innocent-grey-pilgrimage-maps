@@ -1,0 +1,43 @@
+name: 现状变动 / 闭店 / 坐标勘误 (Correction)
+description: 反馈已收录点位的闭店、拆迁、修缮停业、坐标偏差、营业时间变更或剧透标记错误
+title: "[勘误] "
+labels: ["correction", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢帮助保持巡礼信息的准确与时效性！请填写受影响的点位编号与最新核验依据。
+  - type: input
+    id: spot_id
+    attributes:
+      label: 点位 ID 或名称
+      placeholder: 例如：spot_10 大原美术馆
+    validations:
+      required: true
+  - type: dropdown
+    id: issue_type
+    attributes:
+      label: 勘误类型
+      options:
+        - 闭店 / 拆迁 / 长期修缮休馆
+        - 营业时间 / 票价 / 预约或拍摄规定变更
+        - 经纬度或交通步行时间修正
+        - 作品出处 / 剧透标记修正
+        - 私有地/医院/校园等礼仪避雷补充
+        - 其他问题
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: 具体变更内容说明
+      placeholder: 请描述原信息与最新现状的差异，以及实地体验到的注意事项
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 核验依据（官网公告、Google Maps 链接或实地日期）
+      placeholder: 请附上可验证的官方公告 URL 或实地造访日期
+    validations:
+      required: true

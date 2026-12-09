@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Innocent Grey 昭和四部曲圣地巡礼档案</title>
+  <meta name="description" content="《恋狱～月狂病～》《壳之少女》《虚之少女》《天之少女》全量日本圣地巡礼考据与互动地图档案" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
+    crossorigin=""
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部页眉 -->
+    <header class="top-header">
+      <div class="brand-block">
+        <div class="brand-eyebrow">INNOCENT GREY SHOWA QUADRILOGY · PILGRIMAGE ARCHIVE</div>
+        <h1 class="brand-title" id="appTitle">Innocent Grey 昭和四部曲圣地巡礼档案</h1>
+        <p class="brand-subtitle" id="appSubtitle">《恋狱～月狂病～》《壳之少女》《虚之少女》《天之少女》全量实景考据与互动巡礼地图</p>
+      </div>
+
+      <div class="header-actions">
+        <span class="verified-chip" id="verifiedBadge">核验基准：2026-12-08</span>
+        <div class="contribute-menu-wrap">
+          <button type="button" class="btn btn-primary btn-sm" id="btnContributeToggle" aria-expanded="false">
+            勘误 / 补充新点位 ▾
+          </button>
+          <div class="contribute-dropdown" id="contributeDropdown" hidden>
+            <a href="#" target="_blank" rel="noopener noreferrer" id="linkNewSpotIssue" class="dropdown-item">
+              <strong>+ 补充新巡礼点位</strong>
+              <span>提交新的实景考据或历史原型线索</span>
+            </a>
+            <a href="#" target="_blank" rel="noopener noreferrer" id="linkCorrectionIssue" class="dropdown-item">
+              <strong>! 现状变动 / 坐标勘误</strong>
+              <span>反馈闭店、拆迁、修缮或剧透标记错误</span>
+            </a>
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="btnExportProgress" title="导出本地打卡状态、旅行计划与个人笔记为 JSON">
+          导出进度
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnImportProgress" title="从 JSON 文件导入打卡进度与旅行计划">
+          导入进度
+        </button>
+        <input type="file" id="importFileInput" accept="application/json,.json" hidden />
+        <button type="button" class="btn btn-outline btn-sm mobile-filter-btn" id="btnMobileFilterToggle">
+          筛选与防剧透
+        </button>
+      </div>
+    </header>
+
+    <!-- 数据总览卡片 -->
+    <section class="stats-bar" aria-label="巡礼数据概览">
+      <div class="stat-card">
+        <div class="stat-label">当前展示 / 全量收录</div>
+        <div class="stat-value-row">
+          <span class="stat-value" id="statVisibleSpots">0</span>
+          <span class="stat-sub" id="statSpotsSub">/ 0 处点位</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">四部曲点位覆盖</div>
+        <div class="stat-value-row stat-works-line" id="statWorksLine">
+          <span class="stat-sub">加载中...</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">考据场景与合规配图</div>
+        <div class="stat-value-row">
+          <span class="stat-value" id="statRefsCount">0</span>
+          <span class="stat-sub" id="statWikiSub">条场景 · 0 处实景图</span>
+        </div>
+      </div>
+      <div class="stat-card stat-card-progress">
+        <div class="stat-progress-head">
+          <span class="stat-label">个人巡礼打卡进度</span>
+          <span class="stat-progress-text" id="statProgressText">0 / 0 可游览点已打卡（0%）</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="statProgressFill" style="width: 0%;"></div>
+        </div>
+        <div class="stat-progress-meta" id="statPlanText">旅行计划：0 处 · 累计打卡：0 处</div>
+      </div>
+    </section>
+
+    <!-- 吸顶控制栏（三视图 Tab + 主线分段切换 + 防剧透 + 多选置信度胶囊 + 筛选） -->
+    <nav class="control-bar" id="controlBar" aria-label="视图切换、防剧透与多维筛选">
+      <div class="control-bar-top">
+        <div class="view-tabs" role="tablist">
+          <button type="button" class="view-tab active" data-view="map" role="tab" aria-selected="true" id="tabMapView">
+            地理路线视图
+          </button>
+          <button type="button" class="view-tab" data-view="chapters" role="tab" aria-selected="false" id="tabChaptersView">
+            作品篇章视图
+          </button>
+          <button type="button" class="view-tab" data-view="plan" role="tab" aria-selected="false" id="tabPlanView">
+            旅行计划 (<span id="tabPlanCount">0</span>)
+          </button>
+        </div>
+
+        <!-- 防剧透保护条 -->
+        <div class="spoiler-bar" aria-label="防剧透保护设置">
+          <span class="spoiler-bar-label">防剧透（勾选已通关作品）：</span>
+          <div class="spoiler-toggles" id="spoilerToggles">
+            <label class="spoiler-pill" data-work="cartagra">
+              <input type="checkbox" data-cleared-work="cartagra" />
+              <span>恋狱</span>
+            </label>
+            <label class="spoiler-pill" data-work="kara1">
+              <input type="checkbox" data-cleared-work="kara1" />
+              <span>壳之少女</span>
+            </label>
+            <label class="spoiler-pill" data-work="kara2">
+              <input type="checkbox" data-cleared-work="kara2" />
+              <span>虚之少女</span>
+            </label>
+            <label class="spoiler-pill" data-work="kara3">
+              <input type="checkbox" data-cleared-work="kara3" />
+              <span>天之少女</span>
+            </label>
+          </div>
+          <div class="spoiler-quick-actions">
+            <button type="button" class="mini-link-btn" id="btnSpoilerClearAll">全通关</button>
+            <span class="mini-sep">/</span>
+            <button type="button" class="mini-link-btn" id="btnSpoilerProtectAll">全保护</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="filters-row" id="catalogFiltersRow">
+        <!-- 主线三段式胶囊切换 -->
+        <div class="segmented-control" id="categorySegment" role="group" aria-label="考据主线切换">
+          <button type="button" class="seg-btn active" data-category="">全部点位</button>
+          <button type="button" class="seg-btn" data-category="cg_pilgrimage">原CG取景巡礼</button>
+          <button type="button" class="seg-btn" data-category="historical_prototype">历史原型参考</button>
+        </div>
+
+        <!-- 3 级置信度多选胶囊按钮 -->
+        <div class="conf-pill-group" id="confidencePills" role="group" aria-label="置信度多选筛选">
+          <span class="conf-group-label">置信度：</span>
+          <button type="button" class="conf-toggle-pill active" data-conf="高-多源交叉确认" aria-pressed="true" title="高-多源交叉确认">高</button>
+          <button type="button" class="conf-toggle-pill active" data-conf="中-单源明确考据" aria-pressed="true" title="中-单源明确考据">中</button>
+          <button type="button" class="conf-toggle-pill active" data-conf="低-出处存疑或推测" aria-pressed="true" title="低-出处存疑或推测">低</button>
+        </div>
+
+        <label class="filter-field">
+          <span class="filter-caption">作品</span>
+          <select id="filterWork" aria-label="按作品筛选">
+            <option value="">全部作品</option>
+            <option value="cartagra">恋狱～月狂病～</option>
+            <option value="kara1">壳之少女</option>
+            <option value="kara2">虚之少女</option>
+            <option value="kara3">天之少女</option>
+          </select>
+        </label>
+
+        <label class="filter-field">
+          <span class="filter-caption">片区</span>
+          <select id="filterArea" aria-label="按地理片区筛选">
+            <option value="">全部片区</option>
+          </select>
+        </label>
+
+        <label class="filter-field">
+          <span class="filter-caption">状态</span>
+          <select id="filterStatus" aria-label="按开放状态筛选">
+            <option value="">全部状态</option>
+            <option value="正常开放">正常开放</option>
+            <option value="限时或需预约">限时或需预约</option>
+            <option value="仅限外观远观">仅限外观远观</option>
+            <option value="已闭店或拆迁">已闭店或拆迁</option>
+            <option value="私有禁入或避雷">私有禁入或避雷</option>
+          </select>
+        </label>
+
+        <div class="search-wrap">
+          <input type="search" id="filterSearch" placeholder="搜地名、角色、车站、篇章..." aria-label="关键词搜索" />
+        </div>
+
+        <label class="inline-toggle compact-toggle">
+          <input type="checkbox" id="toggleCoreOnly" />
+          <span>仅看可游览点</span>
+        </label>
+
+        <button type="button" class="btn btn-ghost btn-sm" id="btnResetFilters">重置</button>
+      </div>
+    </nav>
+
+    <!-- 主内容区 -->
+    <main class="main-workspace">
+      <!-- 视图一 & 视图三共享的地图双栏工作台（地理路线视图 / 旅行计划视图） -->
+      <section class="view-panel map-view-panel active" id="viewMap" data-mobile-mode="map" data-workspace-mode="catalog" aria-label="地图与行程双栏工作台">
+        <!-- 左侧 A：点位目录列表（地理路线视图） -->
+        <aside class="spot-list-pane" id="spotListPane">
+          <div class="list-pane-header">
+            <span id="listResultCount">显示 0 个点位</span>
+            <span class="list-pane-tip">圆形=原CG · 方徽=历史原型</span>
+          </div>
+          <div class="spot-list" id="spotList"></div>
+        </aside>
+
+        <!-- 左侧 B：旅行计划编排面板（旅行计划视图） -->
+        <aside class="plan-pane" id="planPane" hidden>
+          <div class="plan-pane-header">
+            <div>
+              <h2 class="plan-pane-title">旅行计划行程编排</h2>
+              <div class="plan-pane-sub" id="planSummarySub">共 0 处计划点位 · 地图已自动同步当日路线</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btnPlanAddDay">+ 新增一天</button>
+          </div>
+          <div class="plan-toolbar">
+            <button type="button" class="btn btn-outline btn-sm" id="btnPlanAutoSort" title="按大区、片区与推荐路线顺序自动排顺路">按片区自动排顺路</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnPlanExportMd">导出 Markdown</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnPlanExportCsv">导出行程 CSV</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnPlanClear">清空计划</button>
+          </div>
+          <div class="plan-days-scroll" id="planDaysContainer"></div>
+        </aside>
+
+        <!-- 右侧：共享 Leaflet 交互地图 -->
+        <div class="map-stage" id="mapStage">
+          <div id="map" class="leaflet-canvas" aria-label="圣地巡礼交互地图"></div>
+
+          <!-- 地图悬浮工具栏 -->
+          <div class="map-floating-controls">
+            <label class="map-ctrl-toggle" id="routeToggleLabel">
+              <input type="checkbox" id="toggleRoutes" checked />
+              <span>推荐路线</span>
+            </label>
+            <div class="map-ctrl-divider"></div>
+            <button type="button" class="map-ctrl-btn" data-region-jump="all" id="btnJumpAll">日本全图</button>
+            <button type="button" class="map-ctrl-btn active" data-region-jump="东京圈" id="btnJumpTokyo">东京圈</button>
+            <button type="button" class="map-ctrl-btn" data-region-jump="中部北陆" id="btnJumpChubu">中部北陆</button>
+            <button type="button" class="map-ctrl-btn" data-region-jump="西日本" id="btnJumpWest">西日本</button>
+            <button type="button" class="map-ctrl-btn" data-region-jump="北海道及其他" id="btnJumpNorth">北海道/其他</button>
+            <div class="map-ctrl-divider"></div>
+            <button type="button" class="map-ctrl-btn active" data-basemap="pale" id="btnBasePale">淡色底图</button>
+            <button type="button" class="map-ctrl-btn" data-basemap="std" id="btnBaseStd">标准底图</button>
+          </div>
+
+          <!-- 地图图例 -->
+          <div class="map-legend" id="mapLegend"></div>
+        </div>
+      </section>
+
+      <!-- 视图二：作品篇章视图 -->
+      <section class="view-panel chapters-view-panel" id="viewChapters" aria-label="作品篇章视图" hidden>
+        <div class="chapters-intro">
+          <div>
+            <h2>昭和四部曲作品篇章与现实地标脉络</h2>
+            <p>按昭和年代与作品顺序（《恋狱～月狂病～》→《壳之少女》→《虚之少女》→《天之少女》）分组呈现；跨作复用的同一地标均附带“跨作关联点位”跳转标记。</p>
+          </div>
+          <div class="chapters-jump-pills" id="chaptersJumpPills"></div>
+        </div>
+        <div class="chapters-container" id="chaptersContainer"></div>
+      </section>
+    </main>
+
+    <!-- 移动端底部固定导航栏 (<768px) -->
+    <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="移动端视图切换">
+      <button type="button" class="mobile-nav-btn active" data-mobile-tab="map" id="mobTabMap">
+        <span class="mob-icon">🗺</span>
+        <span>地图</span>
+      </button>
+      <button type="button" class="mobile-nav-btn" data-mobile-tab="list" id="mobTabList">
+        <span class="mob-icon">☰</span>
+        <span>列表</span>
+      </button>
+      <button type="button" class="mobile-nav-btn" data-mobile-tab="chapters" id="mobTabChapters">
+        <span class="mob-icon">▤</span>
+        <span>篇章</span>
+      </button>
+      <button type="button" class="mobile-nav-btn" data-mobile-tab="plan" id="mobTabPlan">
+        <span class="mob-icon">🗓</span>
+        <span>计划 (<span id="mobPlanCount">0</span>)</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 点位详情抽屉（桌面端右侧滑出 / 移动端 Bottom Sheet 底部滑出） -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="detail-drawer" id="detailDrawer" aria-hidden="true" aria-label="点位详情档案">
+    <div class="sheet-handle-wrap" aria-hidden="true">
+      <div class="sheet-handle"></div>
+    </div>
+    <div class="drawer-header">
+      <div class="drawer-header-main">
+        <div class="drawer-badges" id="drawerBadges"></div>
+        <h2 class="drawer-title" id="drawerTitleCn">点位名称</h2>
+        <div class="drawer-subtitle" id="drawerTitleJp">日文原名</div>
+      </div>
+      <div class="drawer-header-actions">
+        <button type="button" class="btn btn-sm btn-outline" id="btnDrawerPlan" title="加入或移出旅行计划">
+          + 加入计划
+        </button>
+        <button type="button" class="btn btn-sm btn-outline" id="btnDrawerLocate" title="在地图上高亮居中该点位">
+          地图定位
+        </button>
+        <button type="button" class="drawer-close" id="btnCloseDrawer" aria-label="关闭详情">&times;</button>
+      </div>
+    </div>
+
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <!-- 轻量提示条 -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script
+    src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"
+    crossorigin=""
+  ></script>
+  <script src="./config.js"></script>
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
