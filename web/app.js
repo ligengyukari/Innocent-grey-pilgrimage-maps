@@ -5,9 +5,10 @@
   const SPOILER_KEY = "ig_quadrilogy_cleared_works_v1";
   const PLAN_KEY = "ig_quadrilogy_travel_plan_v1";
 
+  const DEFAULT_REPO_URL = "https://github.com/ligengyukari/Innocent-grey-pilgrimage-maps";
   const DATA = window.PILGRIMAGE_DATA;
   const SITE_CFG = window.SITE_CONFIG || {
-    githubRepoUrl: "https://github.com/YOUR_USERNAME/YOUR_REPO",
+    githubRepoUrl: DEFAULT_REPO_URL,
     newSpotTemplate: "new-spot.yml",
     correctionTemplate: "correction.yml"
   };
@@ -64,6 +65,7 @@
     contributeDropdown: document.getElementById("contributeDropdown"),
     linkNewSpotIssue: document.getElementById("linkNewSpotIssue"),
     linkCorrectionIssue: document.getElementById("linkCorrectionIssue"),
+    linkIssueChoose: document.getElementById("linkIssueChoose"),
     btnExportProgress: document.getElementById("btnExportProgress"),
     btnImportProgress: document.getElementById("btnImportProgress"),
     importFileInput: document.getElementById("importFileInput"),
@@ -573,9 +575,25 @@
       .replace(/'/g, "&#39;");
   }
 
+  function getRepoBaseUrl() {
+    const raw = String((SITE_CFG && SITE_CFG.githubRepoUrl) || "").trim().replace(/\/+$/, "");
+    if (!raw || !/^https?:\/\//i.test(raw) || raw.includes("YOUR_USERNAME")) {
+      return DEFAULT_REPO_URL;
+    }
+    return raw;
+  }
+
+  function buildIssueChooseUrl() {
+    return `${getRepoBaseUrl()}/issues/new/choose`;
+  }
+
   function buildIssueUrl(template, extraParams = {}) {
-    const base = (SITE_CFG.githubRepoUrl || "https://github.com/YOUR_USERNAME/YOUR_REPO").replace(/\/+$/, "");
-    const params = new URLSearchParams({ template, ...extraParams });
+    const base = getRepoBaseUrl();
+    const tpl = String(template || "").trim();
+    if (!tpl) {
+      return `${base}/issues/new/choose`;
+    }
+    const params = new URLSearchParams({ template: tpl, ...extraParams });
     return `${base}/issues/new?${params.toString()}`;
   }
 
@@ -709,8 +727,15 @@
       els.verifiedBadge.textContent = `核验基准：${DATA.meta.verified_date || "2026-12-08"}`;
     }
 
-    els.linkNewSpotIssue.href = buildIssueUrl(SITE_CFG.newSpotTemplate || "new-spot.yml");
-    els.linkCorrectionIssue.href = buildIssueUrl(SITE_CFG.correctionTemplate || "correction.yml");
+    if (els.linkNewSpotIssue) {
+      els.linkNewSpotIssue.href = buildIssueUrl(SITE_CFG.newSpotTemplate || "new-spot.yml");
+    }
+    if (els.linkCorrectionIssue) {
+      els.linkCorrectionIssue.href = buildIssueUrl(SITE_CFG.correctionTemplate || "correction.yml");
+    }
+    if (els.linkIssueChoose) {
+      els.linkIssueChoose.href = buildIssueChooseUrl();
+    }
 
     const regions = DATA.region_groups || REGION_ORDER;
     const areasByRegion = new Map();
@@ -1941,16 +1966,24 @@
       els.btnMobileFilterToggle.textContent = open ? "收起筛选" : "筛选与防剧透";
     });
 
-    // 勘误/投稿下拉
+    // 勘误/投稿下拉（点击内部链接时延迟关闭，避免同步隐藏导致新标签页导航被中断）
+    const closeContributeDropdown = () => {
+      els.contributeDropdown.hidden = true;
+      els.btnContributeToggle.setAttribute("aria-expanded", "false");
+    };
     els.btnContributeToggle.addEventListener("click", (e) => {
       e.stopPropagation();
       const willOpen = els.contributeDropdown.hidden;
       els.contributeDropdown.hidden = !willOpen;
       els.btnContributeToggle.setAttribute("aria-expanded", String(willOpen));
     });
-    document.addEventListener("click", () => {
-      els.contributeDropdown.hidden = true;
-      els.btnContributeToggle.setAttribute("aria-expanded", "false");
+    document.addEventListener("click", (e) => {
+      if (els.contributeDropdown.hidden) return;
+      if (els.contributeDropdown.contains(e.target)) {
+        setTimeout(closeContributeDropdown, 150);
+        return;
+      }
+      closeContributeDropdown();
     });
 
     // 防剧透开关
