@@ -18,10 +18,11 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 SPOTS_JSON = ROOT / "data" / "spots.json"
+CHARACTERS_JSON = ROOT / "data" / "characters.json"
 WEB_DIR = ROOT / "web"
 WEB_DATA_JS = WEB_DIR / "data.js"
 OUTPUT_CSV = ROOT / "output" / "google_maps_import.csv"
@@ -88,9 +89,116 @@ REQUIRED_SPOT_FIELDS = [
 LAT_MIN, LAT_MAX = 24.0, 46.0
 LNG_MIN, LNG_MAX = 122.0, 146.0
 
+VALID_SV_GRADES = {"A-精准实景对应", "B-微调机位对应"}
+VALID_SV_SOURCES = {"official_gsv", "user_photosphere"}
+VALID_TRIGGER_MODES = {"drawer_and_streetview", "drawer_only", "streetview_free"}
+VALID_SPRITE_STATES = {"idle", "blink", "smile"}
+VALID_SPOT_SPRITE_STATES = {"idle", "blink", "smile", "spoiler"}
+DEFAULT_CHARACTER_IDS = {"tokisaka-yukari", "kuchiki-toko", "kozuki-kazuna"}
+STREETVIEW_EMBED_PREFIX = "https://www.google.com/maps/embed?pb="
+STREETVIEW_DIRECT_PREFIX = "https://www.google.com/maps/"
 
-def validate_data(data: Dict[str, Any]) -> List[str]:
+
+def validate_characters(char_data: Dict[str, Any]) -> Tuple[List[str], List[str], Set[str]]:
     errors: List[str] = []
+    warnings: List[str] = []
+    valid_ids: Set[str] = set()
+
+    if not isinstance(char_data, dict):
+        return ["data/characters.json 根节点必须为 JSON 对象"], warnings, valid_ids
+
+    for k in ("default_storage_key", "outfit_storage_key"):
+        val = char_data.get(k)
+        if not isinstance(val, str) or not val.strip():
+            errors.append(f"data/characters.json: '{k}' 必须为非空字符串")
+
+    bases = char_data.get("asset_base_candidates")
+    if not isinstance(bases, list) or not bases or not all(isinstance(b, str) and b.strip() for b in bases):
+        errors.append("data/characters.json: asset_base_candidates 必须为非空字符串数组")
+        bases = []
+
+    chars = char_data.get("characters")
+    if not isinstance(chars, list) or not chars:
+        return errors + ["data/characters.json: characters 必须为非空数组"], warnings, valid_ids
+
+    for idx, ch in enumerate(chars):
+        prefix = f"characters[{idx}] ({ch.get('id', 'NO_ID') if isinstance(ch, dict) else 'INVALID'})"
+        if not isinstance(ch, dict):
+            errors.append(f"{prefix}: 角色条目必须为对象")
+            continue
+
+        cid = ch.get("id")
+        if not isinstance(cid, str) or not cid.strip():
+            errors.append(f"{prefix}: id 必须为非空字符串")
+        elif cid in valid_ids:
+            errors.append(f"{prefix}: 存在重复角色 id '{cid}'")
+        else:
+            valid_ids.add(cid)
+
+        for field in ("name_cn", "name_jp", "theme_color", "default_outfit"):
+            val = ch.get(field)
+            if not isinstance(val, str) or not val.strip():
+                errors.append(f"{prefix}: '{field}' 必须为非空字符串")
+
+        pworks = ch.get("primary_works")
+        if not isinstance(pworks, list) or not pworks or not set(pworks).issubset(VALID_WORKS):
+            errors.append(f"{prefix}: primary_works 必须为有效作品 ID 非空数组")
+
+        outfits = ch.get("outfits")
+        if not isinstance(outfits, list) or not outfits:
+            errors.append(f"{prefix}: outfits 必须为非空数组")
+            continue
+
+        outfit_ids: Set[str] = set()
+        for o_idx, outfit in enumerate(outfits):
+            o_pre = f"{prefix}.outfits[{o_idx}]"
+            if not isinstance(outfit, dict):
+                errors.append(f"{o_pre}: 服装条目必须为对象")
+                continue
+
+            oid = outfit.get("id")
+            if not isinstance(oid, str) or not oid.strip():
+                errors.append(f"{o_pre}: id 必须为非空字符串")
+            elif oid in outfit_ids:
+                errors.append(f"{o_pre}: 存在重复服装 id '{oid}'")
+            else:
+                outfit_ids.add(oid)
+
+            if not isinstance(outfit.get("label"), str) or not outfit["label"].strip():
+                errors.append(f"{o_pre}: label 必须为非空字符串")
+
+            sprites = outfit.get("sprites")
+            if not isinstance(sprites, dict):
+                errors.append(f"{o_pre}: sprites 必须为对象")
+                continue
+
+            for req_state in ("idle", "blink"):
+                if req_state not in sprites:
+                    errors.append(f"{o_pre}.sprites: 缺少必填差分 '{req_state}'")
+
+            for st_key, st_path in sprites.items():
+                if st_key not in VALID_SPRITE_STATES:
+                    errors.append(f"{o_pre}.sprites: 非法差分键 '{st_key}'（v1.2.1 仅允许 {sorted(VALID_SPRITE_STATES)}）")
+                if not isinstance(st_path, str) or not st_path.strip() or not st_path.endswith(".webp"):
+                    errors.append(f"{o_pre}.sprites.{st_key}: 路径须为以 '.webp' 结尾的非空相对路径")
+                elif bases:
+                    found = any((WEB_DIR / base / st_path).exists() for base in bases)
+                    if not found:
+                        warnings.append(f"立绘文件未在本地挂载目录检出（公开仓库/CI 预期行为）：{st_path}")
+
+        def_outfit = ch.get("default_outfit")
+        if isinstance(def_outfit, str) and def_outfit.strip() and def_outfit not in outfit_ids:
+            errors.append(f"{prefix}: default_outfit '{def_outfit}' 未在 outfits 中定义（可选 {sorted(outfit_ids)}）")
+
+    return errors, warnings, valid_ids
+
+
+def validate_data(
+    data: Dict[str, Any],
+    valid_character_ids: Optional[Set[str]] = None,
+) -> List[str]:
+    errors: List[str] = []
+    allowed_char_ids = valid_character_ids if valid_character_ids else DEFAULT_CHARACTER_IDS
 
     if not isinstance(data, dict):
         return ["根节点必须为 JSON 对象"]
@@ -214,10 +322,117 @@ def validate_data(data: Dict[str, Any]) -> List[str]:
                     if not isinstance(wiki_img.get(wf), str) or not wiki_img.get(wf).strip():
                         errors.append(f"{prefix}.wikimedia_image: 缺少有效字段 '{wf}'")
 
+        # v1.2 可选字段校验：streetview
+        sv = spot.get("streetview")
+        sv_enabled = False
+        if sv is not None:
+            if not isinstance(sv, dict):
+                errors.append(f"{prefix}: streetview 必须为 null 或对象")
+            else:
+                if not isinstance(sv.get("enabled"), bool):
+                    errors.append(f"{prefix}.streetview: enabled 必须为布尔值")
+                else:
+                    sv_enabled = sv["enabled"]
+
+                embed_url = sv.get("embed_url")
+                if embed_url is not None:
+                    if not isinstance(embed_url, str) or not embed_url.startswith(STREETVIEW_EMBED_PREFIX):
+                        errors.append(
+                            f"{prefix}.streetview: embed_url 须为 null 或以 '{STREETVIEW_EMBED_PREFIX}' 开头"
+                        )
+                elif sv_enabled:
+                    errors.append(f"{prefix}.streetview: enabled 为 true 时 embed_url 不可为 null")
+
+                direct_url = sv.get("pano_direct_url")
+                if direct_url is not None:
+                    if not isinstance(direct_url, str) or not direct_url.startswith(STREETVIEW_DIRECT_PREFIX):
+                        errors.append(
+                            f"{prefix}.streetview: pano_direct_url 须以 '{STREETVIEW_DIRECT_PREFIX}' 开头"
+                        )
+                elif sv_enabled:
+                    errors.append(f"{prefix}.streetview: enabled 为 true 时 pano_direct_url 不可为空")
+
+                if sv.get("match_grade") not in VALID_SV_GRADES:
+                    errors.append(
+                        f"{prefix}.streetview: match_grade '{sv.get('match_grade')}' 非法（须为 {sorted(VALID_SV_GRADES)}）"
+                    )
+                if sv.get("source_type") not in VALID_SV_SOURCES:
+                    errors.append(
+                        f"{prefix}.streetview: source_type '{sv.get('source_type')}' 非法（须为 {sorted(VALID_SV_SOURCES)}）"
+                    )
+                if sv_enabled and (not isinstance(sv.get("view_note"), str) or not sv["view_note"].strip()):
+                    errors.append(f"{prefix}.streetview: enabled 为 true 时 view_note 不可为空")
+
+                vcoord = sv.get("verified_coord")
+                if vcoord is not None:
+                    if not isinstance(vcoord, dict):
+                        errors.append(f"{prefix}.streetview.verified_coord: 必须为对象")
+                    else:
+                        vlat, vlng = vcoord.get("lat"), vcoord.get("lng")
+                        if not isinstance(vlat, (int, float)) or not isinstance(vlng, (int, float)):
+                            errors.append(f"{prefix}.streetview.verified_coord: lat/lng 必须为数值")
+                        elif not (LAT_MIN <= vlat <= LAT_MAX and LNG_MIN <= vlng <= LNG_MAX):
+                            errors.append(f"{prefix}.streetview.verified_coord: 坐标 ({vlat}, {vlng}) 超出日本范围")
+                        if not isinstance(vcoord.get("offset_note"), str):
+                            errors.append(f"{prefix}.streetview.verified_coord: offset_note 必须为字符串")
+
+                if sv_enabled:
+                    if spot.get("status") in {"私有禁入或避雷", "已闭店或拆迁"}:
+                        errors.append(f"{prefix}.streetview: 合规红线拦截，status='{spot.get('status')}' 禁止启用街景")
+                    if spot.get("confidence") == "低-出处存疑或推测":
+                        errors.append(f"{prefix}.streetview: 合规红线拦截，低置信度存疑点位禁止启用街景")
+
+        # v1.2 可选字段校验：companion
+        comp = spot.get("companion")
+        if comp is not None:
+            if not isinstance(comp, dict):
+                errors.append(f"{prefix}: companion 必须为 null 或对象")
+            else:
+                def_char = comp.get("default_character")
+                if def_char is not None and def_char not in allowed_char_ids:
+                    errors.append(
+                        f"{prefix}.companion: default_character '{def_char}' 非法（须为 null 或 {sorted(allowed_char_ids)}）"
+                    )
+
+                tmode = comp.get("trigger_mode")
+                if tmode not in VALID_TRIGGER_MODES:
+                    errors.append(
+                        f"{prefix}.companion: trigger_mode '{tmode}' 非法（须为 {sorted(VALID_TRIGGER_MODES)}）"
+                    )
+                elif tmode == "drawer_and_streetview":
+                    if def_char is None:
+                        errors.append(f"{prefix}.companion: trigger_mode='drawer_and_streetview' 时须指定 default_character")
+                    if not sv_enabled:
+                        errors.append(f"{prefix}.companion: trigger_mode='drawer_and_streetview' 时对应点位须启用 streetview")
+                elif tmode == "drawer_only" and def_char is None:
+                    errors.append(f"{prefix}.companion: trigger_mode='drawer_only' 时须指定 default_character")
+
+                sp_work = comp.get("spoiler_work")
+                if sp_work is not None and sp_work not in VALID_WORKS:
+                    errors.append(f"{prefix}.companion: spoiler_work '{sp_work}' 非法（须为 null 或 {sorted(VALID_WORKS)}）")
+
+                d_norm = comp.get("dialogue_normal")
+                d_spoil = comp.get("dialogue_spoiler")
+                if d_norm is not None and (not isinstance(d_norm, str) or not d_norm.strip()):
+                    errors.append(f"{prefix}.companion: dialogue_normal 须为 null 或非空字符串")
+                if d_spoil is not None:
+                    if not isinstance(d_spoil, str) or not d_spoil.strip():
+                        errors.append(f"{prefix}.companion: dialogue_spoiler 须为 null 或非空字符串")
+                    elif sp_work is None:
+                        errors.append(f"{prefix}.companion: 提供 dialogue_spoiler 时必须指定 spoiler_work")
+
+                sp_expr = comp.get("spoiler_expression")
+                if sp_expr is not None and sp_expr not in VALID_SPOT_SPRITE_STATES:
+                    errors.append(f"{prefix}.companion: spoiler_expression '{sp_expr}' 非法")
+
     return errors
 
 
-def build_web_data_js(data: Dict[str, Any], built_at: str) -> str:
+def build_web_data_js(
+    data: Dict[str, Any],
+    built_at: str,
+    char_data: Optional[Dict[str, Any]] = None,
+) -> str:
     spots = data["spots"]
     works_counts = {w: sum(1 for s in spots if w in s["works"]) for w in ("cartagra", "kara1", "kara2", "kara3")}
     category_counts = {c: sum(1 for s in spots if s["category"] == c) for c in ("cg_pilgrimage", "historical_prototype")}
@@ -226,6 +441,10 @@ def build_web_data_js(data: Dict[str, Any], built_at: str) -> str:
         for c in ("高-多源交叉确认", "中-单源明确考据", "低-出处存疑或推测")
     }
     wiki_hits = sum(1 for s in spots if s.get("wikimedia_image"))
+    sv_hits = sum(1 for s in spots if isinstance(s.get("streetview"), dict) and s["streetview"].get("enabled"))
+    comp_bound = sum(
+        1 for s in spots if isinstance(s.get("companion"), dict) and s["companion"].get("default_character")
+    )
 
     enriched = dict(data)
     meta = dict(data.get("meta") or {})
@@ -234,14 +453,24 @@ def build_web_data_js(data: Dict[str, Any], built_at: str) -> str:
     meta["category_counts"] = category_counts
     meta["confidence_counts"] = confidence_counts
     meta["wikimedia_hit_count"] = wiki_hits
+    meta["streetview_enabled_count"] = sv_hits
+    meta["companion_bound_count"] = comp_bound
     meta["built_at"] = built_at
     enriched["meta"] = meta
+    if char_data is not None:
+        enriched["companion_catalog"] = char_data
 
     WEB_DATA_JS.parent.mkdir(parents=True, exist_ok=True)
+    companion_export = (
+        f"window.COMPANION_CHARACTERS = {json.dumps(char_data, ensure_ascii=False, indent=2)};\n"
+        if char_data is not None
+        else "window.COMPANION_CHARACTERS = null;\n"
+    )
     js_content = (
         "// Auto-generated by scripts/validate_and_build.py — DO NOT EDIT MANUALLY.\n"
         f"// Built at: {built_at}\n"
         f"window.PILGRIMAGE_DATA = {json.dumps(enriched, ensure_ascii=False, indent=2)};\n"
+        f"{companion_export}"
     )
     WEB_DATA_JS.write_text(js_content, encoding="utf-8")
     return js_content
@@ -321,8 +550,8 @@ def build_standalone_html(built_at: str) -> None:
         if count == 0:
             print("[WARN] 未在 web/index.html 中匹配到 ./styles.css 引用", file=sys.stderr)
 
-    # 2. 按顺序内联本地 JS (config.js, data.js, app.js)
-    for rel_js in ("config.js", "data.js", "app.js"):
+    # 2. 按顺序内联本地 JS (config.js, data.js, companion.js, app.js)
+    for rel_js in ("config.js", "data.js", "companion.js", "app.js"):
         js_path = WEB_DIR / rel_js
         if not js_path.exists():
             print(f"[WARN] 跳过内联：找不到 {js_path}", file=sys.stderr)
@@ -335,7 +564,7 @@ def build_standalone_html(built_at: str) -> None:
             html_text,
             count=1,
         )
-        if count == 0:
+        if count == 0 and rel_js != "companion.js":
             print(f"[WARN] 未在 web/index.html 中匹配到 ./{rel_js} 引用", file=sys.stderr)
 
     # 顶部附加单文件构建标注注释
@@ -358,20 +587,44 @@ def main() -> int:
         print(f"[ERROR] data/spots.json JSON 语法错误: {exc}", file=sys.stderr)
         return 1
 
-    errors = validate_data(data)
+    char_data: Optional[Dict[str, Any]] = None
+    char_errors: List[str] = []
+    char_warnings: List[str] = []
+    valid_char_ids: Optional[Set[str]] = None
+    if CHARACTERS_JSON.exists():
+        try:
+            char_data = json.loads(CHARACTERS_JSON.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            print(f"[ERROR] data/characters.json JSON 语法错误: {exc}", file=sys.stderr)
+            return 1
+        char_errors, char_warnings, valid_char_ids = validate_characters(char_data)
+
+    errors = char_errors + validate_data(data, valid_character_ids=valid_char_ids)
     if errors:
         print(f"[FAIL] 数据校验未通过，共发现 {len(errors)} 处错误：", file=sys.stderr)
         for err in errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
+    for warn in char_warnings:
+        print(f"[WARN] {warn}", file=sys.stderr)
+
     built_at = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    build_web_data_js(data, built_at)
+    build_web_data_js(data, built_at, char_data=char_data)
     build_google_maps_csv(data)
     build_standalone_html(built_at)
 
     spots = data["spots"]
     wiki_hits = sum(1 for s in spots if s.get("wikimedia_image"))
+    sv_hits = sum(1 for s in spots if isinstance(s.get("streetview"), dict) and s["streetview"].get("enabled"))
+    comp_bound = sum(
+        1 for s in spots if isinstance(s.get("companion"), dict) and s["companion"].get("default_character")
+    )
+    comp_free = sum(
+        1
+        for s in spots
+        if isinstance(s.get("companion"), dict) and s["companion"].get("trigger_mode") == "streetview_free"
+    )
     works_summary = ", ".join(
         f"{WORK_NAMES[w]}={sum(1 for s in spots if w in s['works'])}"
         for w in ("cartagra", "kara1", "kara2", "kara3")
@@ -385,10 +638,13 @@ def main() -> int:
         for c in ("高-多源交叉确认", "中-单源明确考据", "低-出处存疑或推测")
     )
     print(f"[PASS] data/spots.json 校验通过！共 {len(spots)} 个点位")
+    if char_data is not None:
+        print(f"[PASS] data/characters.json 校验通过！共 {len(char_data.get('characters', []))} 位同行角色")
     print(f"[INFO] 主线分布：{cat_summary}")
     print(f"[INFO] 置信度分布：{conf_summary}")
     print(f"[INFO] 四部曲分布：{works_summary}")
     print(f"[INFO] Wikimedia 合规配图：{wiki_hits}/{len(spots)} ({wiki_hits / len(spots) * 100:.1f}%)")
+    print(f"[INFO] v1.2 街景启用：{sv_hits}/{len(spots)} 处 ｜ 角色专属绑定：{comp_bound} 处 ｜ 街景自由同游：{comp_free} 处")
     print(f"[BUILD] 已生成 {WEB_DATA_JS}")
     print(f"[BUILD] 已生成 {OUTPUT_CSV}")
     if DIST_STANDALONE_HTML.exists():

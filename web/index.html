@@ -38,6 +38,11 @@
 
       <div class="header-actions">
         <span class="verified-chip" id="verifiedBadge">核验基准：2026-12-08</span>
+        <label class="companion-global-toggle" id="companionGlobalToggleLabel" title="开启或关闭 2D 角色同行与街景导览">
+          <input type="checkbox" id="toggleCompanionGlobal" checked />
+          <span class="companion-toggle-dot" aria-hidden="true"></span>
+          <span id="companionGlobalToggleText">角色同行：开</span>
+        </label>
         <div class="contribute-menu-wrap">
           <button type="button" class="btn btn-primary btn-sm" id="btnContributeToggle" aria-expanded="false">
             勘误 / 补充新点位 ▾
@@ -279,6 +284,21 @@
 
           <!-- 地图图例 -->
           <div class="map-legend" id="mapLegend"></div>
+
+          <!-- 悬停迷你回形针昭和老照片预告卡（严格 pointer-events: none，视口防裁切） -->
+          <div class="map-photo-preview" id="mapPhotoPreview" hidden aria-hidden="true">
+            <div class="map-photo-card" id="mapPhotoCard">
+              <span class="map-photo-clip" aria-hidden="true">
+                <svg viewBox="0 0 18 32" width="13" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12.5 8.5V22.5a4.5 4.5 0 0 1-9 0V7a6 6 0 0 1 12 0v13.5a2.8 2.8 0 0 1-5.6 0V9.5" />
+                </svg>
+              </span>
+              <div class="map-photo-frame">
+                <img class="map-photo-img" id="mapPhotoImg" alt="" draggable="false" />
+              </div>
+              <div class="map-photo-caption" id="mapPhotoCaption"></div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -318,6 +338,24 @@
 
   <!-- 点位详情抽屉（桌面端右侧滑出 / 移动端 Bottom Sheet 底部滑出） -->
   <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+
+  <!-- 抽屉左侧暗幕破框同行立绘与紧贴控制条（仅宽屏展示，pointer-events 精准隔离） -->
+  <div class="drawer-breakout-dock" id="drawerBreakoutDock" hidden aria-hidden="true">
+    <div class="drawer-breakout-sprite" id="drawerBreakoutSprite"></div>
+  </div>
+  <div class="drawer-companion-bar" id="drawerCompanionBar" hidden aria-label="同行角色与服装控制">
+    <div class="drawer-cbar-expanded" id="drawerCbarExpanded">
+      <span class="drawer-cbar-dot" id="drawerCbarDot" aria-hidden="true"></span>
+      <span class="drawer-cbar-name" id="drawerCbarName">角色 · 同行中</span>
+      <div class="drawer-cbar-outfits" id="drawerCbarOutfits" hidden></div>
+      <button type="button" class="drawer-cbar-toggle" id="btnDrawerCbarCollapse">收起</button>
+    </div>
+    <button type="button" class="drawer-cbar-bookmark" id="btnDrawerCbarExpand" hidden>
+      <span class="drawer-cbar-dot" id="drawerCbarDotMini" aria-hidden="true"></span>
+      <span id="drawerCbarBookmarkText">展开</span>
+    </button>
+  </div>
+
   <aside class="detail-drawer" id="detailDrawer" aria-hidden="true" aria-label="点位详情档案">
     <div class="sheet-handle-wrap" aria-hidden="true">
       <div class="sheet-handle"></div>
@@ -342,6 +380,101 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
+  <!-- 全屏街景云巡礼 & 2D 角色 ADV 同游视口 -->
+  <div class="sv-modal" id="streetviewModal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="Google 实景街景云巡礼">
+    <div class="sv-stage" id="svStage">
+      <iframe
+        id="svIframe"
+        class="sv-iframe"
+        title="Google 实景街景"
+        loading="lazy"
+        allowfullscreen
+        referrerpolicy="no-referrer-when-downgrade"
+      ></iframe>
+
+      <!-- 街景加载与离线降级提示层 -->
+      <div class="sv-loading-mask" id="svLoadingMask">
+        <div class="sv-loading-card">
+          <div class="sv-loading-title" id="svLoadingTitle">正在加载实景街景…</div>
+          <p class="sv-loading-desc">首次加载需连接 Google Maps；若离线或网络受限，可直接点击下方外部链接。</p>
+          <a id="svLoadingFallbackLink" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener noreferrer">
+            ↗ 在 Google Maps 中直接打开街景
+          </a>
+        </div>
+      </div>
+
+      <!-- 拖动立绘时的透明保护罩（仅在拖动模式激活，平时 pointer-events:none 绝不阻挡 360° 街景） -->
+      <div class="sv-drag-shield" id="svDragShield" hidden></div>
+
+      <!-- 2D 角色立绘叠加层（严格 pointer-events: none，不干扰底层街景拖动） -->
+      <div class="sv-companion-layer" id="svCompanionLayer" hidden>
+        <div class="sv-companion-transform" id="svCompanionTransform">
+          <div class="sv-companion-host" id="svCompanionHost"></div>
+        </div>
+      </div>
+
+      <!-- 顶部极简昭和风工具栏 -->
+      <header class="sv-top-bar" id="svTopBar">
+        <div class="sv-top-left">
+          <button type="button" class="sv-ctrl-btn sv-btn-close" id="btnSvClose">← 返回档案</button>
+          <div class="sv-spot-heading">
+            <span class="sv-spot-name" id="svSpotName">点位名称</span>
+            <span class="sv-grade-chip" id="svGradeChip">实景对应</span>
+          </div>
+        </div>
+
+        <div class="sv-top-right">
+          <!-- 同行角色切换 -->
+          <div class="sv-pill-group" id="svCharSwitcher" aria-label="切换同行角色"></div>
+          <!-- 服装皮肤切换（outfits.length <= 1 时自动隐藏） -->
+          <div class="sv-pill-group sv-outfit-group" id="svOutfitSwitcher" hidden aria-label="切换角色服装"></div>
+          <!-- 立绘位置与缩放调整 -->
+          <div class="sv-adjust-wrap" id="svAdjustWrap">
+            <button type="button" class="sv-ctrl-btn" id="btnSvAdjustToggle" aria-expanded="false" title="拖动或缩放同行立绘">
+              调整立绘
+            </button>
+            <div class="sv-adjust-popover" id="svAdjustPopover" hidden>
+              <div class="sv-adjust-row">
+                <label class="sv-adjust-check">
+                  <input type="checkbox" id="chkSvDragMode" />
+                  <span>开启画布拖动立绘</span>
+                </label>
+              </div>
+              <div class="sv-adjust-row">
+                <span class="sv-adjust-label">立绘缩放</span>
+                <input type="range" id="rangeSvScale" min="65" max="130" step="5" value="100" />
+                <span class="sv-adjust-val" id="valSvScale">100%</span>
+              </div>
+              <div class="sv-adjust-actions">
+                <button type="button" class="sv-mini-btn" id="btnSvPosReset">重置位置与缩放</button>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="sv-ctrl-btn" id="btnSvHideUi" title="隐藏全部浮层，纯净看景">隐藏 UI</button>
+          <a class="sv-ctrl-btn sv-external-link" id="linkSvExternal" href="#" target="_blank" rel="noopener noreferrer" title="若街景未加载，可外部直达 Google Maps">
+            ↗ 外链
+          </a>
+        </div>
+      </header>
+
+      <!-- 隐藏 UI 模式下的极简恢复按钮 -->
+      <button type="button" class="sv-restore-ui-btn" id="btnSvRestoreUi" hidden>显示 UI</button>
+
+      <!-- 底部极简可折叠机位与视角说明条（仅展示客观地点与机位信息） -->
+      <section class="sv-bottom-bar" id="svBottomBar" aria-label="街景机位说明">
+        <div class="sv-bottom-head">
+          <div class="sv-speaker-wrap">
+            <span class="sv-speaker-tag" id="svSpeakerTag">实景机位说明</span>
+          </div>
+          <button type="button" class="sv-collapse-btn" id="btnSvCollapseInfo" aria-expanded="true">收起说明</button>
+        </div>
+        <div class="sv-bottom-body" id="svBottomBody">
+          <div class="sv-view-note" id="svViewNote"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
   <!-- 轻量提示条 -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -356,6 +489,7 @@
   ></script>
   <script src="./config.js"></script>
   <script src="./data.js"></script>
+  <script src="./companion.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

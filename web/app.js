@@ -34,6 +34,7 @@
 
   const VALID_SPOT_IDS = new Set(DATA.spots.map((s) => s.id));
   const SPOTS_BY_ID = new Map(DATA.spots.map((s) => [s.id, s]));
+  const COMPANION = window.CompanionEngine || null;
 
   const initialProgress = loadProgress();
   const initialPlan = loadTravelPlan(initialProgress);
@@ -54,7 +55,20 @@
     clearedWorks: loadClearedWorks(),
     tempUnlockedKeys: new Set(),
     progress: initialProgress,
-    plan: initialPlan
+    plan: initialPlan,
+    companionEnabled: COMPANION ? COMPANION.loadEnabled() : false,
+    companionSpritesAvailable: null, // null=未探测 | true=本地立绘可用 | false=无图404静默降级
+    sv: {
+      open: false,
+      spotId: null,
+      charId: null,
+      uiHidden: false,
+      infoCollapsed: false,
+      dragMode: false,
+      offsetX: 0,
+      offsetY: 0,
+      scale: 1
+    }
   };
 
   const els = {
@@ -114,10 +128,26 @@
     btnBasePale: document.getElementById("btnBasePale"),
     btnBaseStd: document.getElementById("btnBaseStd"),
     mapLegend: document.getElementById("mapLegend"),
+    mapStage: document.getElementById("mapStage"),
+    mapPhotoPreview: document.getElementById("mapPhotoPreview"),
+    mapPhotoCard: document.getElementById("mapPhotoCard"),
+    mapPhotoImg: document.getElementById("mapPhotoImg"),
+    mapPhotoCaption: document.getElementById("mapPhotoCaption"),
     chaptersJumpPills: document.getElementById("chaptersJumpPills"),
     chaptersContainer: document.getElementById("chaptersContainer"),
     mobileBottomNav: document.getElementById("mobileBottomNav"),
     drawerBackdrop: document.getElementById("drawerBackdrop"),
+    drawerBreakoutDock: document.getElementById("drawerBreakoutDock"),
+    drawerBreakoutSprite: document.getElementById("drawerBreakoutSprite"),
+    drawerCompanionBar: document.getElementById("drawerCompanionBar"),
+    drawerCbarExpanded: document.getElementById("drawerCbarExpanded"),
+    drawerCbarDot: document.getElementById("drawerCbarDot"),
+    drawerCbarName: document.getElementById("drawerCbarName"),
+    drawerCbarOutfits: document.getElementById("drawerCbarOutfits"),
+    btnDrawerCbarCollapse: document.getElementById("btnDrawerCbarCollapse"),
+    btnDrawerCbarExpand: document.getElementById("btnDrawerCbarExpand"),
+    drawerCbarDotMini: document.getElementById("drawerCbarDotMini"),
+    drawerCbarBookmarkText: document.getElementById("drawerCbarBookmarkText"),
     detailDrawer: document.getElementById("detailDrawer"),
     drawerBadges: document.getElementById("drawerBadges"),
     drawerTitleCn: document.getElementById("drawerTitleCn"),
@@ -126,16 +156,91 @@
     btnDrawerPlan: document.getElementById("btnDrawerPlan"),
     btnDrawerLocate: document.getElementById("btnDrawerLocate"),
     btnCloseDrawer: document.getElementById("btnCloseDrawer"),
+    companionGlobalToggleLabel: document.getElementById("companionGlobalToggleLabel"),
+    toggleCompanionGlobal: document.getElementById("toggleCompanionGlobal"),
+    companionGlobalToggleText: document.getElementById("companionGlobalToggleText"),
+    streetviewModal: document.getElementById("streetviewModal"),
+    svStage: document.getElementById("svStage"),
+    svIframe: document.getElementById("svIframe"),
+    svLoadingMask: document.getElementById("svLoadingMask"),
+    svLoadingTitle: document.getElementById("svLoadingTitle"),
+    svLoadingFallbackLink: document.getElementById("svLoadingFallbackLink"),
+    svDragShield: document.getElementById("svDragShield"),
+    svCompanionLayer: document.getElementById("svCompanionLayer"),
+    svCompanionTransform: document.getElementById("svCompanionTransform"),
+    svCompanionHost: document.getElementById("svCompanionHost"),
+    svSpotName: document.getElementById("svSpotName"),
+    svGradeChip: document.getElementById("svGradeChip"),
+    svCharSwitcher: document.getElementById("svCharSwitcher"),
+    svOutfitSwitcher: document.getElementById("svOutfitSwitcher"),
+    svAdjustWrap: document.getElementById("svAdjustWrap"),
+    btnSvAdjustToggle: document.getElementById("btnSvAdjustToggle"),
+    svAdjustPopover: document.getElementById("svAdjustPopover"),
+    chkSvDragMode: document.getElementById("chkSvDragMode"),
+    rangeSvScale: document.getElementById("rangeSvScale"),
+    valSvScale: document.getElementById("valSvScale"),
+    btnSvPosReset: document.getElementById("btnSvPosReset"),
+    btnSvClose: document.getElementById("btnSvClose"),
+    btnSvHideUi: document.getElementById("btnSvHideUi"),
+    btnSvRestoreUi: document.getElementById("btnSvRestoreUi"),
+    linkSvExternal: document.getElementById("linkSvExternal"),
+    svBottomBar: document.getElementById("svBottomBar"),
+    svSpeakerTag: document.getElementById("svSpeakerTag"),
+    btnSvCollapseInfo: document.getElementById("btnSvCollapseInfo"),
+    svBottomBody: document.getElementById("svBottomBody"),
+    svViewNote: document.getElementById("svViewNote"),
     toast: document.getElementById("toast")
   };
+
+  // 角色昭和印章视觉定义（暖米纸底 + 双细环 + 单字衬线印章）
+  const SEAL_META = {
+    "tokisaka-yukari": { kanji: "紫", color: "#6E5A7A" },
+    "kuchiki-toko": { kanji: "冬", color: "#8E2E3A" },
+    "kozuki-kazuna": { kanji: "和", color: "#6E3552" }
+  };
+
+  // 地图极简印章与悬停迷你老照片卡绑定点位（按代表性优先级排序，密集区自动防重叠）
+  const MAP_SEAL_SPOTS = [
+    { spotId: "spot_01", charId: "kuchiki-toko", shortLabel: "井之头长椅" },
+    { spotId: "spot_04", charId: "tokisaka-yukari", shortLabel: "时坂府" },
+    { spotId: "spot_06", charId: "tokisaka-yukari", shortLabel: "立教大学" },
+    { spotId: "spot_38", charId: "kozuki-kazuna", shortLabel: "浅草六区" },
+    { spotId: "spot_43", charId: "kozuki-kazuna", shortLabel: "逗子" },
+    { spotId: "spot_10", charId: "kuchiki-toko", shortLabel: "大原美术馆" },
+    { spotId: "spot_11", charId: "tokisaka-yukari", shortLabel: "旧秋田商会" },
+    { spotId: "spot_40", charId: "kozuki-kazuna", shortLabel: "神田" },
+    { spotId: "spot_02", charId: "kuchiki-toko", shortLabel: "葫芦桥" },
+    { spotId: "spot_08", charId: "tokisaka-yukari", shortLabel: "林芙美子馆" },
+    { spotId: "spot_25", charId: "tokisaka-yukari", shortLabel: "月波咖啡" },
+    { spotId: "spot_45", charId: "kuchiki-toko", shortLabel: "七井桥" },
+    { spotId: "spot_57", charId: "kuchiki-toko", shortLabel: "仓敷美观区" }
+  ];
+  const MAP_SEAL_BY_SPOT = new Map(MAP_SEAL_SPOTS.map((e) => [e.spotId, e]));
 
   let map = null;
   let tileLayers = {};
   let clusterGroup = null;
   let routeLayerGroup = null;
   let planLayerGroup = null;
+  let mapCompanionLayerGroup = null;
   const markersById = new Map();
   let toastTimer = null;
+  let mapCompanionSyncTimer = null;
+  let mapCompanionSyncToken = 0;
+  let hoverPhotoTimer = null;
+  let hoverPhotoToken = 0;
+  let activeHoverSpotId = null;
+  let drawerActor = null;
+  let drawerBreakoutCollapsed = false;
+  let drawerBreakoutCharId = null;
+  let drawerBreakoutEnterTimer = null;
+  let svActor = null;
+  let svSpriteAvailable = true;
+  let svDragPointerId = null;
+  let svDragStartX = 0;
+  let svDragStartY = 0;
+  let svDragOriginX = 0;
+  let svDragOriginY = 0;
 
   /* ==================== 本地持久化 ==================== */
 
@@ -759,6 +864,21 @@
 
     syncSpoilerTogglesUI();
     syncConfidencePillsUI();
+    syncCompanionToggleUI();
+  }
+
+  function syncCompanionToggleUI() {
+    if (!els.toggleCompanionGlobal || !els.companionGlobalToggleLabel) return;
+    if (!COMPANION || !COMPANION.getCharacters().length) {
+      els.companionGlobalToggleLabel.hidden = true;
+      return;
+    }
+    els.companionGlobalToggleLabel.hidden = false;
+    els.toggleCompanionGlobal.checked = state.companionEnabled;
+    els.companionGlobalToggleLabel.classList.toggle("is-on", state.companionEnabled);
+    if (els.companionGlobalToggleText) {
+      els.companionGlobalToggleText.textContent = state.companionEnabled ? "角色同行：开" : "角色同行：关";
+    }
   }
 
   function syncSpoilerTogglesUI() {
@@ -809,6 +929,7 @@
     tileLayers.pale.addTo(map);
     routeLayerGroup = L.layerGroup().addTo(map);
     planLayerGroup = L.layerGroup().addTo(map);
+    mapCompanionLayerGroup = L.layerGroup().addTo(map);
 
     if (typeof L.markerClusterGroup === "function") {
       clusterGroup = L.markerClusterGroup({
@@ -828,9 +949,211 @@
         }
       });
       clusterGroup.addTo(map);
+      clusterGroup.on("animationend spiderfied unspiderfied", scheduleSyncMapCompanions);
     } else {
       clusterGroup = L.layerGroup().addTo(map);
     }
+
+    map.on("moveend zoomend", scheduleSyncMapCompanions);
+    map.on("movestart zoomstart click", hideMapPhotoPreview);
+  }
+
+  function scheduleSyncMapCompanions() {
+    clearTimeout(mapCompanionSyncTimer);
+    mapCompanionSyncTimer = setTimeout(() => {
+      syncMapCompanions();
+    }, 60);
+  }
+
+  function clearMapCompanions() {
+    mapCompanionSyncToken += 1;
+    hideMapPhotoPreview();
+    if (mapCompanionLayerGroup) {
+      mapCompanionLayerGroup.clearLayers();
+    }
+  }
+
+  function canUseHoverPhoto() {
+    if (window.innerWidth < 768) return false;
+    if (typeof window.matchMedia === "function" && window.matchMedia("(hover: none)").matches) {
+      return false;
+    }
+    return true;
+  }
+
+  function hideMapPhotoPreview() {
+    clearTimeout(hoverPhotoTimer);
+    hoverPhotoTimer = null;
+    hoverPhotoToken += 1;
+    activeHoverSpotId = null;
+    if (!els.mapPhotoPreview) return;
+    els.mapPhotoPreview.classList.remove("is-visible", "is-flipped-left");
+    els.mapPhotoPreview.hidden = true;
+  }
+
+  function scheduleMapPhotoPreview(entry, marker) {
+    if (!entry || !marker || !COMPANION || !state.companionEnabled || state.view !== "map") return;
+    if (!canUseHoverPhoto()) return;
+    if (els.detailDrawer && els.detailDrawer.classList.contains("open")) return;
+    if (state.sv.open) return;
+
+    // 若点位目前处于聚合气泡内则不展示悬停相片
+    if (clusterGroup && typeof clusterGroup.getVisibleParent === "function") {
+      if (clusterGroup.getVisibleParent(marker) !== marker) return;
+    }
+
+    clearTimeout(hoverPhotoTimer);
+    activeHoverSpotId = entry.spotId;
+    // 160ms 防抖：鼠标快速掠过东京密集标点时不闪现干扰
+    hoverPhotoTimer = setTimeout(() => {
+      hoverPhotoTimer = null;
+      if (activeHoverSpotId === entry.spotId) {
+        showMapPhotoPreview(entry, marker);
+      }
+    }, 160);
+  }
+
+  async function showMapPhotoPreview(entry, marker) {
+    if (!map || !els.mapStage || !els.mapPhotoPreview || !els.mapPhotoCard || !els.mapPhotoImg) return;
+    if (!COMPANION || !state.companionEnabled || state.view !== "map") return;
+    if (state.companionSpritesAvailable === false) return;
+    if (els.detailDrawer && els.detailDrawer.classList.contains("open")) return;
+    if (state.sv.open) return;
+
+    const token = ++hoverPhotoToken;
+    const ch = COMPANION.getCharacter(entry.charId);
+    if (!ch) return;
+
+    const imgUrl = await COMPANION.resolveIdleUrl(entry.charId);
+    if (token !== hoverPhotoToken || activeHoverSpotId !== entry.spotId) return;
+    if (!imgUrl) {
+      // 无本地立绘（404 降级）：静默隐藏相片卡，保留干净印章
+      state.companionSpritesAvailable = false;
+      hideMapPhotoPreview();
+      return;
+    }
+    state.companionSpritesAvailable = true;
+
+    const pt = map.latLngToContainerPoint(marker.getLatLng());
+    const stageW = els.mapStage.clientWidth || 600;
+    const stageH = els.mapStage.clientHeight || 500;
+    const cardW = 112;
+    const cardH = 138;
+
+    // 视口边界自动翻转，严禁被地图容器裁切
+    let flipLeft = false;
+    let left = pt.x + 24;
+    if (left + cardW + 10 > stageW) {
+      flipLeft = true;
+      left = pt.x - cardW - 22;
+    }
+    left = Math.max(8, Math.min(left, stageW - cardW - 8));
+
+    let top = pt.y - cardH - 12;
+    if (top < 10) {
+      top = pt.y + 22;
+    }
+    top = Math.max(10, Math.min(top, stageH - cardH - 10));
+
+    els.mapPhotoCard.dataset.charId = ch.id;
+    els.mapPhotoImg.src = imgUrl;
+    if (els.mapPhotoCaption) {
+      els.mapPhotoCaption.textContent = `${ch.name_cn} · ${entry.shortLabel}`;
+    }
+    els.mapPhotoPreview.style.left = `${Math.round(left)}px`;
+    els.mapPhotoPreview.style.top = `${Math.round(top)}px`;
+    els.mapPhotoPreview.classList.toggle("is-flipped-left", flipLeft);
+    els.mapPhotoPreview.hidden = false;
+
+    requestAnimationFrame(() => {
+      if (token === hoverPhotoToken && activeHoverSpotId === entry.spotId) {
+        els.mapPhotoPreview.classList.add("is-visible");
+      }
+    });
+  }
+
+  /**
+   * 模块 A：在地理路线视图下，于已展开的绑定点位右上角附着极简昭和角色印章（紫 / 冬 / 和）
+   */
+  function syncMapCompanions() {
+    if (!map || !mapCompanionLayerGroup) return;
+    mapCompanionSyncToken += 1;
+    hideMapPhotoPreview();
+
+    if (!COMPANION || !state.companionEnabled || state.view !== "map") {
+      mapCompanionLayerGroup.clearLayers();
+      return;
+    }
+
+    const candidates = [];
+    MAP_SEAL_SPOTS.forEach((entry) => {
+      const marker = markersById.get(entry.spotId);
+      const spot = SPOTS_BY_ID.get(entry.spotId);
+      if (!marker || !spot) return;
+
+      if (clusterGroup && typeof clusterGroup.getVisibleParent === "function") {
+        // 仍在聚合气泡内时隐藏印章
+        if (clusterGroup.getVisibleParent(marker) !== marker) return;
+      }
+
+      const latlng = marker.getLatLng();
+      if (!map.getBounds().pad(0.08).contains(latlng)) return;
+
+      const pt = map.latLngToContainerPoint(latlng);
+      candidates.push({ entry, spot, marker, latlng, pt });
+    });
+
+    mapCompanionLayerGroup.clearLayers();
+    if (!candidates.length) return;
+
+    // 密集区微小防叠压保护（仅当两印章间距 < 32px 时避让次优先点位）
+    const placed = [];
+    for (const item of candidates) {
+      const overlaps = placed.some(
+        (p) => Math.abs(p.pt.x - item.pt.x) < 32 && Math.abs(p.pt.y - item.pt.y) < 28
+      );
+      if (!overlaps) placed.push(item);
+    }
+
+    const isMobile = window.innerWidth <= 767;
+    const sealSize = isMobile ? 20 : 22;
+    // 紧贴 28x28 标点右上角微偏移处，绝不遮挡标点数字与颜色
+    const anchorX = isMobile ? -5 : -6;
+    const anchorY = isMobile ? 20 : 22;
+
+    placed.forEach(({ entry, spot, marker, latlng }) => {
+      const meta = SEAL_META[entry.charId];
+      const ch = COMPANION.getCharacter(entry.charId);
+      if (!meta || !ch) return;
+
+      const icon = L.divIcon({
+        className: "map-seal-icon",
+        html: `<div class="map-seal-badge" data-char-id="${escapeHtml(ch.id)}" data-spot-id="${escapeHtml(
+          spot.id
+        )}" style="--seal-color:${escapeHtml(meta.color)};" title="${escapeHtml(ch.name_cn)} · ${escapeHtml(
+          entry.shortLabel
+        )}">${escapeHtml(meta.kanji)}</div>`,
+        iconSize: [sealSize, sealSize],
+        iconAnchor: [anchorX, anchorY]
+      });
+
+      const sealMarker = L.marker(latlng, {
+        icon,
+        zIndexOffset: 420,
+        keyboard: false
+      });
+
+      sealMarker.on("mouseover", () => scheduleMapPhotoPreview(entry, marker));
+      sealMarker.on("mouseout", () => {
+        if (activeHoverSpotId === entry.spotId) hideMapPhotoPreview();
+      });
+      sealMarker.on("click", () => {
+        hideMapPhotoPreview();
+        selectSpot(spot.id, { openDrawer: true, scrollCard: true, panMap: false });
+      });
+
+      sealMarker.addTo(mapCompanionLayerGroup);
+    });
   }
 
   function switchBasemap(key) {
@@ -947,13 +1270,24 @@
 
       marker.bindPopup(buildSpotPopupHtml(spot));
       marker.on("click", () => {
+        hideMapPhotoPreview();
         selectSpot(spot.id, { openDrawer: true, scrollCard: true, panMap: false });
       });
       marker.on("popupopen", () => bindPopupButtons(spot.id));
 
+      const sealEntry = MAP_SEAL_BY_SPOT.get(spot.id);
+      if (sealEntry) {
+        marker.on("mouseover", () => scheduleMapPhotoPreview(sealEntry, marker));
+        marker.on("mouseout", () => {
+          if (activeHoverSpotId === spot.id) hideMapPhotoPreview();
+        });
+      }
+
       clusterGroup.addLayer(marker);
       markersById.set(spot.id, marker);
     });
+
+    scheduleSyncMapCompanions();
 
     // 底部图例：主线形状 + 低置信度标识 + 活跃片区色标
     const activeAreas = Array.from(new Set(spots.map((s) => s.area))).slice(0, 12);
@@ -978,6 +1312,7 @@
 
   function renderPlanMap({ refit = true } = {}) {
     if (!map) return;
+    clearMapCompanions();
     clusterGroup.clearLayers();
     routeLayerGroup.clearLayers();
     planLayerGroup.clearLayers();
@@ -1124,6 +1459,11 @@
               <span class="pill pill-area">${escapeHtml(spot.area)}</span>
               <span class="pill ${getStatusClass(spot.status)}">${escapeHtml(spot.status)}</span>
               <span class="pill ${getConfidenceClass(spot.confidence)}">${escapeHtml(spot.confidence)}</span>
+              ${
+                spot.streetview && spot.streetview.enabled
+                  ? '<span class="pill pill-streetview">实景街景</span>'
+                  : ""
+              }
               ${hasProtectedSpoiler ? '<span class="pill pill-spoiler">含剧透保护</span>' : ""}
               ${spot.needs_manual_review ? '<span class="pill pill-manual">待复核</span>' : ""}
             </div>
@@ -1480,17 +1820,243 @@
   }
 
   function openDrawer(spotId) {
+    hideMapPhotoPreview();
+    stopDrawerBreakout();
     state.selectedSpotId = spotId;
-    renderDrawer(spotId);
+    // 窄桌面端 (<1100px) 默认折叠为贴边书签，宽屏 (>=1100px) 自动柔和展开
+    drawerBreakoutCollapsed = window.innerWidth < 1100;
     els.drawerBackdrop.hidden = false;
     els.detailDrawer.classList.add("open");
     els.detailDrawer.setAttribute("aria-hidden", "false");
+    renderDrawer(spotId, { mountBreakout: true, entranceSmile: true });
   }
 
   function closeDrawer() {
     els.detailDrawer.classList.remove("open");
     els.detailDrawer.setAttribute("aria-hidden", "true");
     els.drawerBackdrop.hidden = true;
+    stopDrawerBreakout();
+  }
+
+  /* ==================== 模块 B：抽屉左侧暗幕破框同行立绘与紧贴控制条 ==================== */
+
+  function isDrawerBreakoutForeground() {
+    return Boolean(
+      COMPANION &&
+        state.companionEnabled &&
+        !state.sv.open &&
+        !drawerBreakoutCollapsed &&
+        window.innerWidth >= 768 &&
+        els.detailDrawer &&
+        els.detailDrawer.classList.contains("open") &&
+        drawerBreakoutCharId
+    );
+  }
+
+  function ensureDrawerActor() {
+    if (!COMPANION || !els.drawerBreakoutSprite) return null;
+    if (!drawerActor) {
+      drawerActor = COMPANION.createActor(els.drawerBreakoutSprite, {
+        isForeground: isDrawerBreakoutForeground,
+        onAvailabilityChange: (available) => {
+          if (!available) {
+            hideDrawerBreakoutSilently();
+          }
+        }
+      });
+    }
+    return drawerActor;
+  }
+
+  function hideDrawerBreakoutSilently() {
+    clearTimeout(drawerBreakoutEnterTimer);
+    drawerBreakoutEnterTimer = null;
+    if (drawerActor) drawerActor.stop();
+    if (els.drawerBreakoutDock) {
+      els.drawerBreakoutDock.classList.remove("is-entered");
+      els.drawerBreakoutDock.hidden = true;
+    }
+    if (els.drawerCompanionBar) {
+      els.drawerCompanionBar.hidden = true;
+      els.drawerCompanionBar.classList.remove("is-collapsed");
+    }
+  }
+
+  function stopDrawerBreakout() {
+    drawerBreakoutCharId = null;
+    hideDrawerBreakoutSilently();
+  }
+
+  function syncDrawerCompanionBarUI(charId) {
+    if (!els.drawerCompanionBar || !COMPANION) return;
+    const ch = COMPANION.getCharacter(charId);
+    if (!ch) {
+      els.drawerCompanionBar.hidden = true;
+      return;
+    }
+    const theme = ch.theme_color || "#8e2e3a";
+    els.drawerCompanionBar.style.setProperty("--char-theme", theme);
+    els.drawerCompanionBar.hidden = false;
+    els.drawerCompanionBar.classList.toggle("is-collapsed", drawerBreakoutCollapsed);
+
+    if (els.drawerCbarExpanded) els.drawerCbarExpanded.hidden = drawerBreakoutCollapsed;
+    if (els.btnDrawerCbarExpand) els.btnDrawerCbarExpand.hidden = !drawerBreakoutCollapsed;
+
+    if (els.drawerCbarName) els.drawerCbarName.textContent = `${ch.name_cn} · 同行中`;
+    if (els.drawerCbarBookmarkText) els.drawerCbarBookmarkText.textContent = `${ch.name_cn} · 展开`;
+
+    if (els.drawerCbarOutfits) {
+      const hasMulti = Array.isArray(ch.outfits) && ch.outfits.length > 1;
+      if (!hasMulti) {
+        els.drawerCbarOutfits.hidden = true;
+        els.drawerCbarOutfits.innerHTML = "";
+      } else {
+        const curOutfit = COMPANION.getSelectedOutfitId(ch.id);
+        els.drawerCbarOutfits.hidden = false;
+        els.drawerCbarOutfits.innerHTML = ch.outfits
+          .map(
+            (o) =>
+              `<button type="button" class="drawer-cbar-chip ${
+                o.id === curOutfit ? "active" : ""
+              }" data-cbar-outfit="${escapeHtml(o.id)}">${escapeHtml(o.label)}</button>`
+          )
+          .join("");
+
+        els.drawerCbarOutfits.querySelectorAll("[data-cbar-outfit]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const targetId = btn.dataset.cbarOutfit;
+            if (!targetId || !drawerBreakoutCharId) return;
+            COMPANION.setSelectedOutfitId(drawerBreakoutCharId, targetId);
+            syncDrawerCompanionBarUI(drawerBreakoutCharId);
+            syncDrawerSvEntryCompanionUI();
+            if (drawerActor && !drawerBreakoutCollapsed) {
+              await drawerActor.switchOutfit(targetId);
+            }
+          });
+        });
+      }
+    }
+  }
+
+  function syncDrawerSvEntryCompanionUI() {
+    const spot = state.selectedSpotId ? SPOTS_BY_ID.get(state.selectedSpotId) : null;
+    if (!spot) return;
+    const comp = spot.companion;
+    const charId = comp && comp.default_character;
+    const spritesReady = state.companionSpritesAvailable === true;
+    const ch =
+      COMPANION && state.companionEnabled && spritesReady && charId ? COMPANION.getCharacter(charId) : null;
+
+    const hintEl = document.getElementById("drawerSvCompanionHint");
+    const btnEl = document.getElementById("btnOpenStreetView");
+    if (btnEl) {
+      btnEl.textContent = ch ? `带${ch.name_cn}进入 360° 实景街景` : "进入 360° 实景街景";
+    }
+    if (hintEl) {
+      if (ch) {
+        const outfit = COMPANION.getOutfit(ch.id);
+        const hasMulti = Array.isArray(ch.outfits) && ch.outfits.length > 1;
+        hintEl.hidden = false;
+        hintEl.innerHTML = `<i class="sv-entry-companion-dot"></i>${escapeHtml(
+          hasMulti && outfit
+            ? `将以当前「${outfit.label}」造型同行进入实景街景`
+            : `将与${ch.name_cn}同行进入实景街景`
+        )}`;
+      } else {
+        hintEl.hidden = true;
+      }
+    }
+
+    // 同步移动端抽屉内轻巧换装胶囊的选中态与显隐
+    const mobBar = document.getElementById("mobileDrawerOutfitBar");
+    if (mobBar) {
+      if (!ch) {
+        mobBar.hidden = true;
+      } else {
+        mobBar.hidden = false;
+        const curOutfit = COMPANION.getSelectedOutfitId(ch.id);
+        mobBar.querySelectorAll("[data-mob-outfit]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.mobOutfit === curOutfit);
+        });
+      }
+    }
+  }
+
+  async function mountDrawerBreakout(spot, { entranceSmile = true, delayMs = 100 } = {}) {
+    clearTimeout(drawerBreakoutEnterTimer);
+    drawerBreakoutEnterTimer = null;
+
+    const comp = spot && spot.companion;
+    const charId = comp && comp.default_character;
+    if (
+      !COMPANION ||
+      !state.companionEnabled ||
+      state.sv.open ||
+      !charId ||
+      window.innerWidth < 768 ||
+      !els.detailDrawer.classList.contains("open")
+    ) {
+      stopDrawerBreakout();
+      return;
+    }
+
+    const ch = COMPANION.getCharacter(charId);
+    if (!ch) {
+      stopDrawerBreakout();
+      return;
+    }
+
+    drawerBreakoutCharId = ch.id;
+
+    // 先静默确认本机立绘可用（404 无图环境下不展示空浮条/空书签）
+    const idleUrl = await COMPANION.resolveIdleUrl(ch.id);
+    if (drawerBreakoutCharId !== ch.id || !els.detailDrawer.classList.contains("open") || state.sv.open) {
+      return;
+    }
+    if (!idleUrl) {
+      state.companionSpritesAvailable = false;
+      hideDrawerBreakoutSilently();
+      return;
+    }
+    state.companionSpritesAvailable = true;
+
+    syncDrawerCompanionBarUI(ch.id);
+
+    if (drawerBreakoutCollapsed) {
+      if (drawerActor) drawerActor.stop();
+      if (els.drawerBreakoutDock) {
+        els.drawerBreakoutDock.classList.remove("is-entered");
+        els.drawerBreakoutDock.hidden = true;
+      }
+      return;
+    }
+
+    if (els.drawerBreakoutDock) {
+      els.drawerBreakoutDock.dataset.charId = ch.id;
+      els.drawerBreakoutDock.classList.remove("is-entered");
+      els.drawerBreakoutDock.hidden = false;
+    }
+
+    const actor = ensureDrawerActor();
+    if (!actor) return;
+
+    const ok = await actor.mount(ch.id, { entranceSmile });
+    if (!ok || drawerBreakoutCharId !== ch.id || drawerBreakoutCollapsed || state.sv.open) {
+      return;
+    }
+
+    // 温柔延迟缓入：100ms 延迟 + 390ms 柔滑浮现（杜绝弹跳与瞬间闪现）
+    drawerBreakoutEnterTimer = setTimeout(() => {
+      drawerBreakoutEnterTimer = null;
+      if (
+        els.drawerBreakoutDock &&
+        !els.drawerBreakoutDock.hidden &&
+        !drawerBreakoutCollapsed &&
+        drawerBreakoutCharId === ch.id
+      ) {
+        els.drawerBreakoutDock.classList.add("is-entered");
+      }
+    }, delayMs);
   }
 
   function collectCgReferenceLinks(spot) {
@@ -1507,7 +2073,7 @@
     return out;
   }
 
-  function renderDrawer(spotId) {
+  function renderDrawer(spotId, { mountBreakout = false, entranceSmile = false } = {}) {
     const spot = SPOTS_BY_ID.get(spotId);
     if (!spot) return;
 
@@ -1538,12 +2104,81 @@
       <span class="pill pill-area">${escapeHtml(spot.area)}</span>
       <span class="pill ${getStatusClass(spot.status)}">${escapeHtml(spot.status)}</span>
       <span class="pill ${getConfidenceClass(spot.confidence)}">${escapeHtml(spot.confidence)}</span>
+      ${spot.streetview && spot.streetview.enabled ? '<span class="pill pill-streetview">实景街景</span>' : ""}
       ${spot.needs_manual_review ? '<span class="pill pill-manual">待人工复核</span>' : ""}
     `;
     els.drawerTitleCn.textContent = `#${String(spot.route_order).padStart(2, "0")} ${spot.name_cn}`;
     els.drawerTitleJp.textContent = spot.name_jp;
 
     const statusAlertBanner = getStatusAlertHtml(spot, false);
+
+    // 抽屉内同行角色元信息（仅当本地立绘已确认可用时展示造型文案与移动端换装条；无图/未就绪默认中性表述避免闪烁）
+    const comp = spot.companion;
+    const boundChar =
+      COMPANION && state.companionEnabled && comp && comp.default_character
+        ? COMPANION.getCharacter(comp.default_character)
+        : null;
+    const showCompanionCopy = Boolean(boundChar && state.companionSpritesAvailable === true);
+    const boundOutfit = boundChar ? COMPANION.getOutfit(boundChar.id) : null;
+    const boundHasMultiOutfits = Boolean(boundChar && Array.isArray(boundChar.outfits) && boundChar.outfits.length > 1);
+
+    const mobileOutfitRowHtml =
+      boundChar && boundHasMultiOutfits
+        ? `
+          <div class="mobile-drawer-outfit-row" id="mobileDrawerOutfitBar" style="--char-theme:${escapeHtml(
+            boundChar.theme_color || "#8e2e3a"
+          )};" ${showCompanionCopy ? "" : "hidden"}>
+            <span class="mobile-drawer-outfit-label">${escapeHtml(boundChar.name_cn)} · 同行造型</span>
+            <div class="mobile-drawer-outfit-chips">
+              ${boundChar.outfits
+                .map(
+                  (o) =>
+                    `<button type="button" class="drawer-cbar-chip ${
+                      boundOutfit && o.id === boundOutfit.id ? "active" : ""
+                    }" data-mob-outfit="${escapeHtml(o.id)}">${escapeHtml(o.label)}</button>`
+                )
+                .join("")}
+            </div>
+          </div>
+        `
+        : "";
+
+    // v1.2 精选实景街景云巡礼入口卡（点击懒加载，动态联动同行角色与当前服装，无图时保持中性表述）
+    const sv = spot.streetview;
+    const svBtnLabel = showCompanionCopy ? `带${boundChar.name_cn}进入 360° 实景街景` : "进入 360° 实景街景";
+    const svCompanionHintHtml = boundChar
+      ? `<div class="sv-entry-companion-hint" id="drawerSvCompanionHint" style="--char-theme:${escapeHtml(
+          boundChar.theme_color || "#8e2e3a"
+        )};" ${showCompanionCopy ? "" : "hidden"}><i class="sv-entry-companion-dot"></i>${escapeHtml(
+          boundHasMultiOutfits && boundOutfit
+            ? `将以当前「${boundOutfit.label}」造型同行进入实景街景`
+            : `将与${boundChar.name_cn}同行进入实景街景`
+        )}</div>`
+      : `<div class="sv-entry-companion-hint" id="drawerSvCompanionHint" hidden></div>`;
+
+    const svCardHtml =
+      sv && sv.enabled && sv.embed_url
+        ? `
+          <section class="streetview-entry-card">
+            <div class="streetview-entry-head">
+              <span class="streetview-entry-title">Google 实景街景云巡礼</span>
+              <span class="pill pill-streetview">${escapeHtml(sv.match_grade || "实景对应")}</span>
+            </div>
+            ${sv.view_note ? `<p class="streetview-entry-note">${escapeHtml(sv.view_note)}</p>` : ""}
+            ${svCompanionHintHtml}
+            <div class="streetview-entry-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btnOpenStreetView">
+                ${escapeHtml(svBtnLabel)}
+              </button>
+              <a class="btn btn-outline btn-sm" href="${escapeHtml(
+                sv.pano_direct_url || gmapsNavUrl
+              )}" target="_blank" rel="noopener noreferrer">
+                ↗ 直达 Google Maps 街景
+              </a>
+            </div>
+          </section>
+        `
+        : "";
 
     const wiki = spot.wikimedia_image;
     const wikiCardHtml = wiki
@@ -1665,6 +2300,8 @@
 
     els.drawerBody.innerHTML = `
       ${statusAlertBanner}
+      ${mobileOutfitRowHtml}
+      ${svCardHtml}
 
       <!-- 个人打卡、旅行计划与笔记 -->
       <section class="drawer-section">
@@ -1813,6 +2450,299 @@
         showToast(`坐标：${text}`);
       }
     });
+
+    const btnOpenSv = document.getElementById("btnOpenStreetView");
+    if (btnOpenSv) {
+      btnOpenSv.addEventListener("click", () => openStreetView(spot.id));
+    }
+
+    const mobOutfitBar = document.getElementById("mobileDrawerOutfitBar");
+    if (mobOutfitBar && boundChar) {
+      mobOutfitBar.querySelectorAll("[data-mob-outfit]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const targetId = btn.dataset.mobOutfit;
+          if (!targetId) return;
+          COMPANION.setSelectedOutfitId(boundChar.id, targetId);
+          syncDrawerSvEntryCompanionUI();
+        });
+      });
+    }
+
+    // 静默探测本地立绘是否可用：有图则同步展示造型文案，404 环境下保持中性表述与静默隐藏
+    if (boundChar && state.companionSpritesAvailable === null) {
+      COMPANION.probeAvailability().then((available) => {
+        state.companionSpritesAvailable = available;
+        if (state.selectedSpotId === spot.id) {
+          syncDrawerSvEntryCompanionUI();
+        }
+      });
+    }
+
+    if (mountBreakout) {
+      mountDrawerBreakout(spot, { entranceSmile, delayMs: 100 });
+    }
+  }
+
+  /* ==================== v1.2 实景街景云巡礼 & 2D 角色 ADV 同游 ==================== */
+
+  function isSvForeground() {
+    return Boolean(state.sv.open && state.companionEnabled && state.sv.charId);
+  }
+
+  function ensureSvActor() {
+    if (!COMPANION || !els.svCompanionHost) return null;
+    if (!svActor) {
+      svActor = COMPANION.createActor(els.svCompanionHost, {
+        isForeground: isSvForeground,
+        onAvailabilityChange: (available) => {
+          svSpriteAvailable = available;
+          els.svCompanionLayer.hidden = !available || !state.companionEnabled || !state.sv.charId;
+          syncSvOutfitSwitcher();
+          if (els.svAdjustWrap) {
+            els.svAdjustWrap.hidden = !available || !state.companionEnabled || !state.sv.charId;
+          }
+        }
+      });
+    }
+    return svActor;
+  }
+
+  function applySvTransform() {
+    if (!els.svCompanionTransform) return;
+    const { offsetX, offsetY, scale } = state.sv;
+    els.svCompanionTransform.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0) scale(${scale})`;
+    if (els.rangeSvScale) els.rangeSvScale.value = String(Math.round(scale * 100));
+    if (els.valSvScale) els.valSvScale.textContent = `${Math.round(scale * 100)}%`;
+  }
+
+  function setSvDragMode(enabled) {
+    state.sv.dragMode = Boolean(enabled);
+    if (els.chkSvDragMode) els.chkSvDragMode.checked = state.sv.dragMode;
+    if (els.svDragShield) els.svDragShield.hidden = !state.sv.dragMode;
+    if (els.svStage) els.svStage.classList.toggle("is-dragging-sprite", state.sv.dragMode);
+    if (els.btnSvAdjustToggle) {
+      els.btnSvAdjustToggle.classList.toggle("active", state.sv.dragMode || !els.svAdjustPopover.hidden);
+    }
+  }
+
+  function syncSvCharSwitcher() {
+    if (!els.svCharSwitcher) return;
+    if (!COMPANION || !state.companionEnabled || state.companionSpritesAvailable === false) {
+      els.svCharSwitcher.hidden = true;
+      els.svCharSwitcher.innerHTML = "";
+      return;
+    }
+    const chars = COMPANION.getCharacters();
+    if (!chars.length) {
+      els.svCharSwitcher.hidden = true;
+      els.svCharSwitcher.innerHTML = "";
+      return;
+    }
+    els.svCharSwitcher.hidden = false;
+    const pills = chars
+      .map((ch) => {
+        const active = state.sv.charId === ch.id;
+        return `<button type="button" class="sv-pill-btn ${active ? "active" : ""}" style="--pill-active-bg:${escapeHtml(
+          ch.theme_color || "#8e2e3a"
+        )};" data-sv-char="${escapeHtml(ch.id)}">${escapeHtml(ch.name_cn)}</button>`;
+      })
+      .join("");
+    const noneActive = !state.sv.charId;
+    els.svCharSwitcher.innerHTML = `${pills}<button type="button" class="sv-pill-btn ${
+      noneActive ? "active" : ""
+    }" data-sv-char="">无角色</button>`;
+
+    els.svCharSwitcher.querySelectorAll("[data-sv-char]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextId = btn.dataset.svChar || null;
+        setSvCharacter(nextId, { entranceSmile: true });
+      });
+    });
+  }
+
+  function syncSvOutfitSwitcher() {
+    if (!els.svOutfitSwitcher) return;
+    if (
+      !COMPANION ||
+      !state.companionEnabled ||
+      !state.sv.charId ||
+      !svSpriteAvailable ||
+      state.companionSpritesAvailable === false
+    ) {
+      els.svOutfitSwitcher.hidden = true;
+      els.svOutfitSwitcher.innerHTML = "";
+      return;
+    }
+    const ch = COMPANION.getCharacter(state.sv.charId);
+    if (!ch || !Array.isArray(ch.outfits) || ch.outfits.length <= 1) {
+      // outfits.length <= 1（如上月和菜）自动隐藏换装控件
+      els.svOutfitSwitcher.hidden = true;
+      els.svOutfitSwitcher.innerHTML = "";
+      return;
+    }
+    const curOutfit = COMPANION.getSelectedOutfitId(ch.id);
+    els.svOutfitSwitcher.hidden = false;
+    els.svOutfitSwitcher.innerHTML = ch.outfits
+      .map(
+        (o) =>
+          `<button type="button" class="sv-pill-btn ${o.id === curOutfit ? "active" : ""}" style="--pill-active-bg:${escapeHtml(
+            ch.theme_color || "#8e2e3a"
+          )};" data-sv-outfit="${escapeHtml(o.id)}">${escapeHtml(o.label)}</button>`
+      )
+      .join("");
+
+    els.svOutfitSwitcher.querySelectorAll("[data-sv-outfit]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const targetOutfit = btn.dataset.svOutfit;
+        if (!targetOutfit || !state.sv.charId) return;
+        COMPANION.setSelectedOutfitId(state.sv.charId, targetOutfit);
+        syncSvOutfitSwitcher();
+        if (svActor) {
+          await svActor.switchOutfit(targetOutfit);
+        }
+        // 同步更新地图坐标旁该角色的当前服装皮肤
+        scheduleSyncMapCompanions();
+      });
+    });
+  }
+
+  function syncSvBottomInfo() {
+    const spot = SPOTS_BY_ID.get(state.sv.spotId);
+    if (!spot) return;
+    const sv = spot.streetview || {};
+    const ch = state.companionEnabled && state.sv.charId && COMPANION ? COMPANION.getCharacter(state.sv.charId) : null;
+    const accent = (ch && ch.theme_color) || "#8e2e3a";
+    els.svBottomBar.style.setProperty("--sv-accent", accent);
+    els.svSpeakerTag.textContent = `${spot.name_cn} · 实景机位`;
+    els.svViewNote.textContent = sv.view_note
+      ? `视角说明：${sv.view_note}`
+      : `${spot.area} · ${spot.lat}, ${spot.lng}`;
+  }
+
+  async function setSvCharacter(charId, { entranceSmile = false } = {}) {
+    state.sv.charId = charId || null;
+    if (els.svCompanionTransform) {
+      if (state.sv.charId) {
+        els.svCompanionTransform.dataset.charId = state.sv.charId;
+      } else {
+        delete els.svCompanionTransform.dataset.charId;
+      }
+    }
+    syncSvCharSwitcher();
+    syncSvBottomInfo();
+
+    if (!COMPANION || !state.companionEnabled || !state.sv.charId) {
+      if (svActor) svActor.stop();
+      els.svCompanionLayer.hidden = true;
+      if (els.svAdjustWrap) els.svAdjustWrap.hidden = true;
+      setSvDragMode(false);
+      syncSvOutfitSwitcher();
+      return;
+    }
+
+    const actor = ensureSvActor();
+    if (!actor) return;
+    els.svCompanionLayer.hidden = false;
+    const ok = await actor.mount(state.sv.charId, { entranceSmile });
+    svSpriteAvailable = ok;
+    els.svCompanionLayer.hidden = !ok;
+    if (els.svAdjustWrap) els.svAdjustWrap.hidden = !ok;
+    if (!ok) setSvDragMode(false);
+    syncSvOutfitSwitcher();
+  }
+
+  async function openStreetView(spotId) {
+    const spot = SPOTS_BY_ID.get(spotId);
+    if (!spot || !spot.streetview || !spot.streetview.enabled || !spot.streetview.embed_url) {
+      showToast("该点位暂未开放实景街景");
+      return;
+    }
+
+    // 进入街景前彻底停机抽屉破框立绘与旧街景状态机，确保 0 后台计时器残留
+    hideMapPhotoPreview();
+    stopDrawerBreakout();
+    if (svActor) svActor.stop();
+
+    const sv = spot.streetview;
+    const fallbackUrl = sv.pano_direct_url || `https://www.google.com/maps/search/?api=1&query=${spot.lat},${spot.lng}`;
+
+    state.sv.open = true;
+    state.sv.spotId = spot.id;
+    state.sv.uiHidden = false;
+    state.sv.infoCollapsed = false;
+    state.sv.offsetX = 0;
+    state.sv.offsetY = 0;
+    state.sv.scale = 1;
+    setSvDragMode(false);
+    applySvTransform();
+
+    els.streetviewModal.classList.remove("is-ui-hidden");
+    els.btnSvRestoreUi.hidden = true;
+    els.svAdjustPopover.hidden = true;
+    els.btnSvAdjustToggle.setAttribute("aria-expanded", "false");
+    els.svBottomBody.hidden = false;
+    els.btnSvCollapseInfo.textContent = "收起说明";
+    els.btnSvCollapseInfo.setAttribute("aria-expanded", "true");
+
+    els.svSpotName.textContent = `#${String(spot.route_order).padStart(2, "0")} ${spot.name_cn}`;
+    els.svGradeChip.textContent = sv.match_grade || "实景对应";
+    els.linkSvExternal.href = fallbackUrl;
+    els.svLoadingFallbackLink.href = fallbackUrl;
+    els.svLoadingTitle.textContent = `正在加载「${spot.name_cn}」实景街景…`;
+    els.svLoadingMask.hidden = false;
+
+    // 仅在点击进入时懒加载 Google Maps 嵌入 iframe
+    els.svIframe.onload = () => {
+      if (state.sv.open) {
+        els.svLoadingMask.hidden = true;
+      }
+    };
+    els.svIframe.src = sv.embed_url;
+
+    els.streetviewModal.hidden = false;
+    els.streetviewModal.setAttribute("aria-hidden", "false");
+
+    // 确认本机立绘可用性：无图环境（如公开 GitHub Pages）静默隐藏全部角色/换装/调整控件
+    if (COMPANION && state.companionSpritesAvailable === null) {
+      state.companionSpritesAvailable = await COMPANION.probeAvailability();
+      if (!state.sv.open || state.sv.spotId !== spot.id) return;
+    }
+
+    if (!COMPANION || !state.companionEnabled || state.companionSpritesAvailable === false) {
+      svSpriteAvailable = false;
+      setSvCharacter(null);
+      return;
+    }
+
+    // 确定默认同行角色：开启全局角色同行且该点位绑定了默认角色时，带该角色（按当前所选皮肤）入场
+    const comp = spot.companion;
+    let initialChar = null;
+    if (comp && comp.default_character) {
+      initialChar = comp.default_character;
+    }
+    setSvCharacter(initialChar, { entranceSmile: true });
+  }
+
+  function closeStreetView() {
+    if (!state.sv.open) return;
+    state.sv.open = false;
+    setSvDragMode(false);
+    if (svActor) svActor.stop();
+    els.svIframe.onload = null;
+    els.svIframe.src = "about:blank";
+    els.streetviewModal.hidden = true;
+    els.streetviewModal.setAttribute("aria-hidden", "true");
+    els.svAdjustPopover.hidden = true;
+    scheduleSyncMapCompanions();
+
+    // 若详情抽屉仍处于打开状态，以最新同步服装干净恢复抽屉破框立绘与街景卡片提示
+    if (state.selectedSpotId && els.detailDrawer.classList.contains("open")) {
+      const spot = SPOTS_BY_ID.get(state.selectedSpotId);
+      syncDrawerSvEntryCompanionUI();
+      if (spot) {
+        mountDrawerBreakout(spot, { entranceSmile: false, delayMs: 60 });
+      }
+    }
   }
 
   /* ==================== 统计与视图切换 ==================== */
@@ -1883,6 +2813,10 @@
 
     els.viewChapters.classList.toggle("active", isChapters);
     els.viewChapters.hidden = !isChapters;
+
+    if (!isMap) {
+      clearMapCompanions();
+    }
 
     if (showWorkspace && map) {
       setTimeout(() => {
@@ -1996,6 +2930,9 @@
         if (state.selectedSpotId && els.detailDrawer.classList.contains("open")) {
           renderDrawer(state.selectedSpotId);
         }
+        if (state.sv.open) {
+          syncSvBottomInfo();
+        }
       });
     });
 
@@ -2006,6 +2943,9 @@
       renderAll({ refitMap: false });
       if (state.selectedSpotId && els.detailDrawer.classList.contains("open")) {
         renderDrawer(state.selectedSpotId);
+      }
+      if (state.sv.open) {
+        syncSvBottomInfo();
       }
       showToast("已设为全部通关：所有剧透内容已展开");
     });
@@ -2019,7 +2959,182 @@
       if (state.selectedSpotId && els.detailDrawer.classList.contains("open")) {
         renderDrawer(state.selectedSpotId);
       }
+      if (state.sv.open) {
+        syncSvBottomInfo();
+      }
       showToast("已开启全系列防剧透保护");
+    });
+
+    // v1.2 全局角色同行开关
+    if (els.toggleCompanionGlobal && COMPANION) {
+      els.toggleCompanionGlobal.addEventListener("change", () => {
+        state.companionEnabled = els.toggleCompanionGlobal.checked;
+        COMPANION.saveEnabled(state.companionEnabled);
+        syncCompanionToggleUI();
+        syncMapCompanions();
+        if (state.selectedSpotId && els.detailDrawer.classList.contains("open")) {
+          if (!state.companionEnabled) {
+            stopDrawerBreakout();
+          }
+          renderDrawer(state.selectedSpotId, {
+            mountBreakout: state.companionEnabled,
+            entranceSmile: state.companionEnabled
+          });
+        }
+        if (state.sv.open) {
+          if (!state.companionEnabled) {
+            setSvCharacter(null);
+          } else {
+            const spot = SPOTS_BY_ID.get(state.sv.spotId);
+            const defChar =
+              (spot && spot.companion && spot.companion.default_character) ||
+              (COMPANION.getCharacters()[0] && COMPANION.getCharacters()[0].id) ||
+              null;
+            setSvCharacter(defChar, { entranceSmile: true });
+          }
+        }
+        showToast(state.companionEnabled ? "已开启 2D 角色同行" : "已关闭 2D 角色同行（极简模式）");
+      });
+    }
+
+    // 模块 B：抽屉左侧破框立绘「收起 / 展开」控制条事件
+    if (els.btnDrawerCbarCollapse) {
+      els.btnDrawerCbarCollapse.addEventListener("click", () => {
+        drawerBreakoutCollapsed = true;
+        clearTimeout(drawerBreakoutEnterTimer);
+        drawerBreakoutEnterTimer = null;
+        if (drawerActor) drawerActor.stop();
+        if (els.drawerBreakoutDock) {
+          els.drawerBreakoutDock.classList.remove("is-entered");
+          els.drawerBreakoutDock.hidden = true;
+        }
+        if (drawerBreakoutCharId) {
+          syncDrawerCompanionBarUI(drawerBreakoutCharId);
+        }
+      });
+    }
+    if (els.btnDrawerCbarExpand) {
+      els.btnDrawerCbarExpand.addEventListener("click", () => {
+        drawerBreakoutCollapsed = false;
+        const spot = state.selectedSpotId ? SPOTS_BY_ID.get(state.selectedSpotId) : null;
+        if (spot) {
+          mountDrawerBreakout(spot, { entranceSmile: true, delayMs: 40 });
+        }
+      });
+    }
+
+    // v1.2 街景全屏 ADV 控制栏事件
+    if (els.btnSvClose) {
+      els.btnSvClose.addEventListener("click", closeStreetView);
+    }
+    if (els.btnSvHideUi) {
+      els.btnSvHideUi.addEventListener("click", () => {
+        state.sv.uiHidden = true;
+        setSvDragMode(false);
+        els.svAdjustPopover.hidden = true;
+        els.streetviewModal.classList.add("is-ui-hidden");
+        els.btnSvRestoreUi.hidden = false;
+      });
+    }
+    if (els.btnSvRestoreUi) {
+      els.btnSvRestoreUi.addEventListener("click", () => {
+        state.sv.uiHidden = false;
+        els.streetviewModal.classList.remove("is-ui-hidden");
+        els.btnSvRestoreUi.hidden = true;
+      });
+    }
+    if (els.btnSvCollapseInfo) {
+      els.btnSvCollapseInfo.addEventListener("click", () => {
+        state.sv.infoCollapsed = !state.sv.infoCollapsed;
+        els.svBottomBody.hidden = state.sv.infoCollapsed;
+        els.btnSvCollapseInfo.textContent = state.sv.infoCollapsed ? "展开说明" : "收起说明";
+        els.btnSvCollapseInfo.setAttribute("aria-expanded", String(!state.sv.infoCollapsed));
+      });
+    }
+    if (els.btnSvAdjustToggle) {
+      els.btnSvAdjustToggle.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const willOpen = els.svAdjustPopover.hidden;
+        els.svAdjustPopover.hidden = !willOpen;
+        els.btnSvAdjustToggle.setAttribute("aria-expanded", String(willOpen));
+        els.btnSvAdjustToggle.classList.toggle("active", willOpen || state.sv.dragMode);
+      });
+      document.addEventListener("click", (e) => {
+        if (!els.svAdjustPopover || els.svAdjustPopover.hidden) return;
+        if (els.svAdjustWrap && els.svAdjustWrap.contains(e.target)) return;
+        els.svAdjustPopover.hidden = true;
+        els.btnSvAdjustToggle.setAttribute("aria-expanded", "false");
+        els.btnSvAdjustToggle.classList.toggle("active", state.sv.dragMode);
+      });
+    }
+    if (els.chkSvDragMode) {
+      els.chkSvDragMode.addEventListener("change", () => {
+        setSvDragMode(els.chkSvDragMode.checked);
+        if (state.sv.dragMode) {
+          showToast("拖动模式已开启：可在画面上自由拖动立绘位置");
+        }
+      });
+    }
+    if (els.rangeSvScale) {
+      els.rangeSvScale.addEventListener("input", () => {
+        state.sv.scale = Number(els.rangeSvScale.value) / 100;
+        applySvTransform();
+      });
+    }
+    if (els.btnSvPosReset) {
+      els.btnSvPosReset.addEventListener("click", () => {
+        state.sv.offsetX = 0;
+        state.sv.offsetY = 0;
+        state.sv.scale = 1;
+        applySvTransform();
+        showToast("已重置立绘位置与缩放");
+      });
+    }
+    if (els.svDragShield) {
+      els.svDragShield.addEventListener("pointerdown", (e) => {
+        if (!state.sv.dragMode) return;
+        svDragPointerId = e.pointerId;
+        svDragStartX = e.clientX;
+        svDragStartY = e.clientY;
+        svDragOriginX = state.sv.offsetX;
+        svDragOriginY = state.sv.offsetY;
+        els.svDragShield.classList.add("is-grabbing");
+        if (typeof els.svDragShield.setPointerCapture === "function") {
+          els.svDragShield.setPointerCapture(e.pointerId);
+        }
+      });
+      els.svDragShield.addEventListener("pointermove", (e) => {
+        if (svDragPointerId === null || e.pointerId !== svDragPointerId) return;
+        state.sv.offsetX = Math.round(svDragOriginX + (e.clientX - svDragStartX));
+        state.sv.offsetY = Math.round(svDragOriginY + (e.clientY - svDragStartY));
+        applySvTransform();
+      });
+      const endSvDrag = (e) => {
+        if (svDragPointerId === null || e.pointerId !== svDragPointerId) return;
+        svDragPointerId = null;
+        els.svDragShield.classList.remove("is-grabbing");
+      };
+      els.svDragShield.addEventListener("pointerup", endSvDrag);
+      els.svDragShield.addEventListener("pointercancel", endSvDrag);
+    }
+
+    // 视口宽度跨越断点（768px / 1100px）时重新排布印章与抽屉破框立绘
+    let lastResizeBucket = window.innerWidth < 768 ? "mob" : window.innerWidth < 1100 ? "narrow" : "wide";
+    window.addEventListener("resize", () => {
+      const nextBucket = window.innerWidth < 768 ? "mob" : window.innerWidth < 1100 ? "narrow" : "wide";
+      if (nextBucket !== lastResizeBucket) {
+        lastResizeBucket = nextBucket;
+        scheduleSyncMapCompanions();
+        if (state.selectedSpotId && els.detailDrawer.classList.contains("open") && !state.sv.open) {
+          if (nextBucket === "mob") {
+            stopDrawerBreakout();
+          } else {
+            if (nextBucket === "narrow") drawerBreakoutCollapsed = true;
+            const spot = SPOTS_BY_ID.get(state.selectedSpotId);
+            if (spot) mountDrawerBreakout(spot, { entranceSmile: false, delayMs: 40 });
+          }
+        }
+      }
     });
 
     // 主线分段切换
@@ -2110,8 +3225,14 @@
     els.btnCloseDrawer.addEventListener("click", closeDrawer);
     els.drawerBackdrop.addEventListener("click", closeDrawer);
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && els.detailDrawer.classList.contains("open")) {
-        closeDrawer();
+      if (e.key === "Escape") {
+        if (state.sv.open) {
+          closeStreetView();
+          return;
+        }
+        if (els.detailDrawer.classList.contains("open")) {
+          closeDrawer();
+        }
       }
     });
 
@@ -2215,6 +3336,20 @@
   initMap();
   bindEvents();
   renderAll({ refitMap: false });
+
+  // 启动后静默探测本机立绘是否可用（结果缓存，零重复 404 请求）
+  if (COMPANION) {
+    COMPANION.probeAvailability().then((available) => {
+      state.companionSpritesAvailable = available;
+      if (state.selectedSpotId && els.detailDrawer.classList.contains("open")) {
+        syncDrawerSvEntryCompanionUI();
+      }
+      if (state.sv.open && !available) {
+        svSpriteAvailable = false;
+        setSvCharacter(null);
+      }
+    });
+  }
 
   setTimeout(() => {
     if (map) {

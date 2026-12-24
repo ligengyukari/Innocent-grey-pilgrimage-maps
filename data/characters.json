@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.2.1",
+  "disclaimer": "公开仓库不含商业游戏原画、立绘或拆包素材；2D 角色立绘支持用户于本机忽略目录（web/assets_local/characters/ 或 web/assets/characters/）私有挂载学习鉴赏，或替换为合规的非商业同人二次创作。",
+  "default_storage_key": "ig_quadrilogy_companion_enabled_v1",
+  "outfit_storage_key": "ig_quadrilogy_companion_outfits_v1",
+  "asset_base_candidates": [
+    "./assets_local/characters",
+    "./assets/characters",
+    "./characters"
+  ],
+  "characters": [
+    {
+      "id": "tokisaka-yukari",
+      "name_cn": "时坂紫",
+      "name_jp": "時坂 紫",
+      "primary_works": [
+        "kara1",
+        "kara2",
+        "kara3"
+      ],
+      "theme_color": "#6E5A7A",
+      "default_outfit": "uniform",
+      "outfits": [
+        {
+          "id": "uniform",
+          "label": "樱羽校服",
+          "sprites": {
+            "idle": "tokisaka-yukari/uniform/idle.webp",
+            "blink": "tokisaka-yukari/uniform/blink.webp",
+            "smile": "tokisaka-yukari/uniform/smile.webp"
+          }
+        },
+        {
+          "id": "casual",
+          "label": "居家和服",
+          "sprites": {
+            "idle": "tokisaka-yukari/casual/idle.webp",
+            "blink": "tokisaka-yukari/casual/blink.webp",
+            "smile": "tokisaka-yukari/casual/smile.webp"
+          }
+        },
+        {
+          "id": "coat",
+          "label": "外出大衣",
+          "sprites": {
+            "idle": "tokisaka-yukari/coat/idle.webp",
+            "blink": "tokisaka-yukari/coat/blink.webp",
+            "smile": "tokisaka-yukari/coat/smile.webp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "kuchiki-toko",
+      "name_cn": "朽木冬子",
+      "name_jp": "朽木 冬子",
+      "primary_works": [
+        "kara1",
+        "kara2",
+        "kara3"
+      ],
+      "theme_color": "#8E2E3A",
+      "default_outfit": "uniform",
+      "outfits": [
+        {
+          "id": "uniform",
+          "label": "樱羽校服",
+          "sprites": {
+            "idle": "kuchiki-toko/uniform/idle.webp",
+            "blink": "kuchiki-toko/uniform/blink.webp",
+            "smile": "kuchiki-toko/uniform/smile.webp"
+          }
+        },
+        {
+          "id": "casual",
+          "label": "黑色大衣",
+          "sprites": {
+            "idle": "kuchiki-toko/casual/idle.webp",
+            "blink": "kuchiki-toko/casual/blink.webp",
+            "smile": "kuchiki-toko/casual/smile.webp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "kozuki-kazuna",
+      "name_cn": "上月和菜",
+      "name_jp": "上月 和菜",
+      "primary_works": [
+        "cartagra",
+        "kara1",
+        "kara2"
+      ],
+      "theme_color": "#6E3552",
+      "default_outfit": "kimono",
+      "outfits": [
+        {
+          "id": "kimono",
+          "label": "经典和服",
+          "sprites": {
+            "idle": "kozuki-kazuna/kimono/idle.webp",
+            "blink": "kozuki-kazuna/kimono/blink.webp",
+            "smile": "kozuki-kazuna/kimono/smile.webp"
+          }
+        }
+      ]
+    }
+  ]
+}

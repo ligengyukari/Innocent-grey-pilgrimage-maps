@@ -15,11 +15,13 @@
 | ![桌面端主界面](./output/screenshots/final_desktop_map.png) | ![移动端界面](./output/screenshots/final_mobile_view.png) | ![防剧透详情抽屉](./output/screenshots/final_spoiler_drawer.png) |
 
 ### 核心特性
-- **全量覆盖四部曲**：涵盖《恋狱～月狂病～》（昭和 26 年）、《壳之少女》（昭和 31 年）、《虚之少女》（昭和 10 年代 / 32–33 年）、《天之少女》（昭和 33 年 / 39 年）共 **59 处**现实地标与历史原型，跨作共享地标自动关联。
+- **全量覆盖四部曲**：涵盖《恋狱～月狂病～》（昭和 26 年）、《壳之少女》（昭和 31 年）、《虚之少女》（昭和 10 年代 / 32–33 年）、《天之少女》（昭和 33 年 / 39 年）共 **59 处**现实地标与历史原型（含 **46 处** Wikimedia 自由许可实景照），跨作共享地标自动关联。
+- **精选 360° 实景街景云巡礼（v1.2 新增）**：按“宁缺勿滥”与巡礼礼仪原则精选 **22 处**室外公开地标（严格排除私有禁入、现役医疗/警务/机场、公墓、已拆迁建筑与低置信度存疑点位），采用免 API Key 的 Google Maps 手动嵌入 `iframe` 点击懒加载，并常驻 Google Maps 外链直达兜底，离线或网络受限时自动优雅降级。
+- **轻量 2D 角色同行架构（v1.2 新增）**：支持 **时坂紫 / 朽木冬子 / 上月和菜** 3 位角色（专属绑定 **13 处**标志性地标，另有 **14 处**街景点位支持街景内自由切换同游），涵盖地图端 `22px` 极简昭和汉字印章与桌面悬停迷你老照片卡、详情抽屉左侧暗幕破框陪伴与多服装切换、以及全屏街景中的轻动态同行模式；顶栏提供 `角色同行：开 / 关` 全局开关（持久化至 `localStorage`）。公开版在无本地立绘时自动全链路静默降级，零破图、零报错。
 - **日本国土地理院官方免费底图**：默认采用**国土地理院淡色地图**（支持切换**标准地图**），配合 **Leaflet.markercluster** 昭和酒红聚合气泡与 5 大区域一键视角跳转，无论 `file://` 本地打开或 HTTPS 线上访问均无 API Key 限制与 403 报错。
 - **推理作品专属防剧透保护**：勾选已通关作品（`localStorage` 持久化），未通关作品中涉及核心真相、凶手、结局与伏笔的条目及本地截图自动施加毛玻璃遮罩，支持单条点击临时解锁。
-- **版权严格合规**：仓库不收录任何商业游戏 CG 或未经授权的博主实拍图；现实实景照仅通过官方 API 链接 **Wikimedia Commons / Wikipedia** 自由许可图源并规范署名；游戏画面对比提供公开原帖直达外链与本地私有截图挂载机制。
-- **移动端实地友好**：`< 768px` 自动切换为顶部折叠筛选 + 底部固定「地图 / 列表 / 篇章」导航 + Bottom Sheet 详情抽屉，并支持一键跳转 Google Maps 精准坐标导航与本地打卡进度导出/导入。
+- **版权严格合规**：仓库不收录、亦不分发任何商业游戏 CG、原画、立绘或拆包素材；现实实景照仅通过官方 API 链接 **Wikimedia Commons / Wikipedia** 自由许可图源并规范署名；游戏画面对比与 2D 角色立绘均通过本地 `.gitignore` 忽略目录按需私有挂载。
+- **移动端实地友好**：`< 768px` 自动切换为顶部折叠筛选 + 底部固定「地图 / 列表 / 篇章 / 计划」导航 + Bottom Sheet 详情抽屉，并支持一键跳转 Google Maps 精准坐标导航与本地打卡进度导出/导入。
 
 ---
 
@@ -68,16 +70,30 @@
 - 示例：`web/assets_local/spot_01_cg.jpg`、`web/assets_local/spot_04_cg.jpg`
 - 双击本地 `web/index.html` 打开对应点位详情抽屉即可自动展示（受防剧透模糊开关控制）。
 
-### 3. 数据校验与 Wikimedia 实景图检索脚本
+### 3. 本地 2D 角色立绘挂载指南（v1.2，仅本机可见 / 可选同人二创）
+公开仓库与 GitHub Pages 在线版**不包含任何商业游戏原画、立绘或拆包素材**；无本地立绘时前端会自动静默降级为纯考据档案与 360° 实景街景形态（隐藏破框立绘、换装胶囊与街景切人控件，零破图图标、零报错）。
+
+如需在本机离线鉴赏或挂载合规的非商业同人二创立绘，请将 32-bit 透明底 `.webp` 放入已被 `.gitignore` 严格忽略的 **`web/assets_local/characters/`**（前端依次探测 `./assets_local/characters`、`./assets/characters`、`./characters`），遵循三级目录约定 `<角色ID>/<服装ID>/{idle,blink,smile}.webp`：
+
+| 角色 ID | 角色名称 | 支持的服装 ID（多服装支持即时切换并持久化） |
+| :--- | :--- | :--- |
+| `tokisaka-yukari` | 时坂紫 | `uniform`（樱羽校服）、`casual`（居家和服）、`coat`（外出大衣） |
+| `kuchiki-toko` | 朽木冬子 | `uniform`（樱羽校服）、`casual`（黑色大衣） |
+| `kozuki-kazuna` | 上月和菜 | `kimono`（经典和服，单服装自动隐藏换装控件） |
+
+- **可选柔和面部差分生成**：放入上述三帧后，可运行 `python scripts/generate_face_patches.py`（依赖 `ffmpeg` 与 `numpy`）非破坏性生成同画布透明面部贴片 `blink_face.webp` / `smile_face.webp`，使眨眼与微笑仅柔和变化面部且底层身体纹丝不动（新生成文件同样被 `.gitignore` 递归拦截）。
+
+### 4. 数据校验与 Wikimedia 实景图检索脚本
 ```bash
 # 1. 检索 Wikimedia Commons / 日文 Wikipedia 自由许可实景图（仅写回高匹配且带完整署名的自由许可图片）
 python scripts/fetch_wikimedia_images.py
 
-# 2. 校验 data/spots.json 合法性，生成 web/data.js、output/google_maps_import.csv 与单文件分享版 dist/ig-pilgrimage-standalone.html
+# 2. 校验 data/spots.json 与 data/characters.json 合法性，生成 web/data.js、output/google_maps_import.csv 与单文件分享版 dist/ig-pilgrimage-standalone.html
+#    （云端 CI / 公开仓库缺少本地 .webp 立绘时仅输出 Warning，不阻断部署）
 python scripts/validate_and_build.py
 ```
 
-### 4. 一键部署至 GitHub Pages
+### 5. 一键部署至 GitHub Pages
 1. 将仓库推送至 GitHub，并将 `web/config.js` 中的 `githubRepoUrl` 改为你的仓库地址；
 2. 在仓库 `Settings → Pages → Build and deployment` 中将 Source 设为 **GitHub Actions**；
 3. 推送到 `main` 分支或手动触发 `.github/workflows/deploy.yml` 即可自动校验数据并发布上线。
@@ -97,5 +113,5 @@ python scripts/validate_and_build.py
 
 - **代码许可**：本项目源代码（`web/`、`scripts/`、`.github/`）采用 [MIT License](./LICENSE)。
 - **数据与考据文本许可**：本项目原创整理的结构化考据数据集与攻略文档（`data/spots.json`、`raw/`、`output/`）采用 [CC BY-NC-SA 4.0](./LICENSE-DATA)（署名-非商业性使用-相同方式共享）。
-- **第三方版权声明**：《恋狱～月狂病～》《壳之少女》《虚之少女》《天之少女》之作品名称、剧情、角色与美术版权均归 **Innocent Grey（有限会社グングニル）** 所有；本项目为非商业粉丝巡礼资料整理，不包含任何商业游戏资源文件。Wikimedia 实景照版权归各自标注作者所有并遵循对应自由许可协议。
+- **第三方版权声明**：《恋狱～月狂病～》《壳之少女》《虚之少女》《天之少女》之作品名称、剧情、角色与美术版权均归 **Innocent Grey（有限会社グングニル）** 所有；本项目为非商业粉丝巡礼资料整理，**未包含、亦不分发任何商业游戏原画、立绘、CG、音频或拆包资源文件**；前端仅提供本地忽略目录私有挂载接口与公开无图静默降级能力。Wikimedia 实景照版权归各自标注作者所有并遵循对应自由许可协议；实景街景通过 Google Maps 官方公开嵌入链接懒加载引用。
 - **权利撤下联系（Takedown）**：若任何设施管理方、版权权利人或原博主认为本项目收录的坐标提示、外链引用或信息存在不当之处，请提交 GitHub Issue 标注 `[Takedown]` 或联系仓库维护者，我们将在核实后第一时间修正或下架相关条目。

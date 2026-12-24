@@ -1666,12 +1666,13 @@ body {
   color: #fff;
 }
 
-/* 右侧详情抽屉 */
+/* 右侧详情抽屉（高于 Leaflet 默认控件层 z-index: 1000） */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(35, 31, 29, 0.36);
-  z-index: 900;
+  background: rgba(28, 23, 20, 0.48);
+  backdrop-filter: blur(1.5px);
+  z-index: 1050;
 }
 
 .detail-drawer {
@@ -1683,7 +1684,7 @@ body {
   background: var(--bg-surface);
   border-left: 1px solid var(--border-strong);
   box-shadow: var(--shadow-drawer);
-  z-index: 950;
+  z-index: 1060;
   display: flex;
   flex-direction: column;
   transform: translateX(100%);
@@ -2356,5 +2357,1167 @@ body {
 
   .toast {
     bottom: 68px;
+  }
+}
+
+
+/* ==================== v1.2 全局角色同行开关 ==================== */
+.companion-global-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.16s ease;
+}
+
+.companion-global-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+.companion-toggle-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.companion-global-toggle.is-on {
+  background: var(--accent-crimson-soft);
+  border-color: var(--accent-crimson);
+  color: var(--accent-crimson);
+  font-weight: 600;
+}
+
+.companion-global-toggle.is-on .companion-toggle-dot {
+  background: var(--accent-crimson);
+  box-shadow: 0 0 0 3px rgba(142, 46, 58, 0.18);
+}
+
+.pill-streetview {
+  background: #e9f1ec;
+  color: #2f5b46;
+  border-color: #bdd4c7;
+  font-weight: 600;
+}
+
+/* ==================== v1.2 2D 角色轻动态渲染器（常驻身体底座 + 局部面部柔和过渡） ==================== */
+.companion-actor {
+  position: relative;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  transform: translate3d(0, 7px, 0);
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.companion-actor.is-ready {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.companion-actor.is-ready.is-switching {
+  opacity: 0.88;
+  transition: opacity 150ms ease;
+}
+
+.companion-breathe-wrap {
+  position: relative;
+  height: 100%;
+  width: auto;
+  display: inline-block;
+  transform-origin: bottom center;
+  will-change: transform;
+  animation: companionBreathe 4.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  pointer-events: none;
+  user-select: none;
+  /* 柔和昭和纸感投影与底部自然羽化，消除“硬抠贴纸”割裂感 */
+  filter: drop-shadow(0 4px 10px rgba(72, 60, 48, 0.16));
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+}
+
+.companion-actor.is-paused .companion-breathe-wrap {
+  animation-play-state: paused;
+}
+
+@keyframes companionBreathe {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -1.6px, 0) scaleY(1.004);
+  }
+}
+
+.companion-layer {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* 底层身体常驻锁死：永远保持 opacity: 1 不动，杜绝全身闪烁 */
+.companion-layer.layer-idle {
+  position: relative;
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  opacity: 1;
+}
+
+/* 局部面部眨眼层：65ms 柔和闭眼，85ms 柔和睁眼 */
+.companion-layer.layer-blink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 85ms ease-in;
+  will-change: opacity;
+}
+
+/* 局部面部微笑层：280ms 舒缓淡入淡出 */
+.companion-layer.layer-smile {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 280ms ease-in-out;
+  will-change: opacity;
+}
+
+.companion-actor[data-state="BLINKING"] .layer-blink {
+  opacity: 1;
+  transition: opacity 65ms ease-out;
+}
+
+.companion-actor[data-state="SMILING"] .layer-smile {
+  opacity: 1;
+  transition: opacity 280ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .companion-breathe-wrap {
+    animation: none !important;
+  }
+  .companion-actor {
+    transition: opacity 140ms ease;
+    transform: none;
+  }
+}
+
+/* ==================== 详情抽屉：街景云巡礼入口卡 & 角色导览卡 ==================== */
+.streetview-entry-card {
+  flex: 0 0 auto;
+  border: 1px solid #c6d8cc;
+  background: linear-gradient(135deg, #f3f7f4 0%, #fbf9f4 100%);
+  border-radius: var(--radius-md);
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.streetview-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.streetview-entry-title {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #2b503e;
+}
+
+.streetview-entry-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.streetview-entry-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sv-entry-companion-hint {
+  font-size: 11.5px;
+  color: var(--char-theme, var(--accent-crimson));
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sv-entry-companion-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--char-theme, var(--accent-crimson));
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* 移动端 (<768px) 抽屉内轻巧换装条（无大立绘遮挡，仅多服装角色显示） */
+.mobile-drawer-outfit-row {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .mobile-drawer-outfit-row {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 7px 11px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-hairline);
+    border-left: 3px solid var(--char-theme, var(--accent-crimson));
+    border-radius: var(--radius-sm);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+
+  .mobile-drawer-outfit-label {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    color: var(--char-theme, var(--accent-crimson));
+  }
+
+  .mobile-drawer-outfit-chips {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+}
+
+/* ==================== 模块 A：地图「极简昭和角色印章 + 悬停回形针老照片卡」 ==================== */
+.map-seal-icon {
+  background: transparent;
+  border: none;
+  overflow: visible !important;
+}
+
+.map-seal-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fbf9f4;
+  color: var(--seal-color, var(--accent-crimson));
+  border: 1.5px solid var(--seal-color, var(--accent-crimson));
+  box-shadow:
+    inset 0 0 0 1.4px #fbf9f4,
+    inset 0 0 0 2.3px var(--seal-color, var(--accent-crimson)),
+    0 2px 6px rgba(35, 31, 29, 0.24);
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0;
+  transform: scale(0.86);
+  animation: mapSealAppear 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
+}
+
+.map-seal-badge:hover {
+  transform: scale(1.1);
+  box-shadow:
+    inset 0 0 0 1.4px #fbf9f4,
+    inset 0 0 0 2.3px var(--seal-color, var(--accent-crimson)),
+    0 3px 9px rgba(35, 31, 29, 0.32);
+}
+
+@keyframes mapSealAppear {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 迷你悬停回形针昭和老照片卡（严控体积 112px 宽，pointer-events: none 不挡相邻标点） */
+.map-photo-preview {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 650;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.96);
+  transition:
+    opacity 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.map-photo-preview.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.map-photo-card {
+  position: relative;
+  width: 112px;
+  background: #fbf8f0;
+  border: 1px solid #d4c8b5;
+  border-radius: 4px;
+  padding: 7px 7px 6px;
+  box-shadow:
+    0 8px 20px rgba(35, 29, 24, 0.24),
+    0 1px 3px rgba(35, 29, 24, 0.12);
+  transform: rotate(2.6deg);
+  transform-origin: center center;
+}
+
+.map-photo-preview.is-flipped-left .map-photo-card {
+  transform: rotate(-2.6deg);
+}
+
+.map-photo-clip {
+  position: absolute;
+  top: -8px;
+  right: 9px;
+  color: #6b533b;
+  transform: rotate(10deg);
+  filter: drop-shadow(0 1px 1px rgba(35, 29, 24, 0.22));
+  pointer-events: none;
+}
+
+.map-photo-frame {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #eee6d7 0%, #e3d7c2 100%);
+  border: 1px solid rgba(140, 120, 96, 0.28);
+}
+
+.map-photo-img {
+  position: absolute;
+  display: block;
+  width: auto;
+  max-width: none !important;
+  filter: sepia(0.12) contrast(0.98);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 三角色老照片头部特写像素校准（96x96 框内脸宽统一约 40px） */
+.map-photo-card[data-char-id="tokisaka-yukari"] .map-photo-img {
+  height: 270px;
+  top: -58px;
+  left: 3px;
+}
+
+.map-photo-card[data-char-id="kuchiki-toko"] .map-photo-img {
+  height: 270px;
+  top: -45px;
+  left: -12px;
+}
+
+.map-photo-card[data-char-id="kozuki-kazuna"] .map-photo-img {
+  height: 258px;
+  top: -40px;
+  left: -53px;
+}
+
+.map-photo-caption {
+  margin-top: 5px;
+  font-family: var(--font-serif);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #3a322c;
+  text-align: center;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==================== 模块 B：抽屉左侧暗幕破框同行立绘与紧贴控制条 ==================== */
+.drawer-breakout-dock {
+  position: fixed;
+  right: min(600px, 96vw);
+  bottom: 0;
+  z-index: 1056;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  opacity: 0;
+  transform: translate3d(14px, 0, 0);
+  transition:
+    opacity 390ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 410ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.drawer-breakout-dock.is-entered {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.drawer-breakout-sprite {
+  height: clamp(380px, 60vh, 510px);
+  width: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  pointer-events: none;
+  user-select: none;
+  padding-right: 4px;
+}
+
+.drawer-breakout-dock[data-char-id="tokisaka-yukari"] .drawer-breakout-sprite {
+  height: clamp(380px, 62vh, 520px);
+}
+
+.drawer-breakout-dock[data-char-id="kuchiki-toko"] .drawer-breakout-sprite {
+  height: clamp(380px, 60vh, 505px);
+}
+
+.drawer-breakout-dock[data-char-id="kozuki-kazuna"] .drawer-breakout-sprite {
+  height: clamp(340px, 53vh, 455px);
+  max-width: min(365px, calc(100vw - 630px));
+}
+
+.drawer-breakout-dock .companion-actor {
+  transform: none;
+  transition: opacity 260ms ease;
+}
+
+.drawer-breakout-dock .companion-breathe-wrap {
+  filter: drop-shadow(0 8px 22px rgba(14, 11, 9, 0.34));
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 92%, transparent 100%);
+}
+
+.drawer-breakout-dock[data-char-id="kozuki-kazuna"] .companion-layer.layer-idle {
+  max-width: 100%;
+  object-fit: contain;
+}
+
+/* 紧贴角色左下侧 / 抽屉左边缘底端的同行与换装浮条（不压左侧列表） */
+.drawer-companion-bar {
+  position: fixed;
+  right: calc(min(600px, 96vw) + 14px);
+  bottom: 16px;
+  z-index: 1065;
+  pointer-events: auto;
+  max-width: calc(100vw - min(600px, 96vw) - 28px);
+}
+
+.drawer-companion-bar.is-collapsed {
+  right: min(600px, 96vw);
+  bottom: 20px;
+}
+
+.drawer-cbar-expanded {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 5px 10px 5px 12px;
+  background: rgba(251, 249, 244, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(20, 16, 14, 0.24);
+  color: var(--text-primary);
+}
+
+.drawer-cbar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--char-theme, var(--accent-crimson));
+  flex-shrink: 0;
+}
+
+.drawer-cbar-name {
+  font-family: var(--font-serif);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.drawer-cbar-outfits {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border-hairline);
+}
+
+.drawer-cbar-chip {
+  appearance: none;
+  border: 1px solid var(--border-hairline);
+  background: #fff;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.drawer-cbar-chip:hover {
+  border-color: var(--char-theme, var(--accent-crimson));
+  color: var(--char-theme, var(--accent-crimson));
+}
+
+.drawer-cbar-chip.active {
+  background: var(--char-theme, var(--accent-crimson));
+  border-color: var(--char-theme, var(--accent-crimson));
+  color: #fff;
+  font-weight: 600;
+}
+
+.drawer-cbar-toggle {
+  appearance: none;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.drawer-cbar-toggle:hover {
+  border-color: var(--accent-crimson);
+  color: var(--accent-crimson);
+  background: #fff;
+}
+
+/* 收起态极简贴边书签 */
+.drawer-cbar-bookmark {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px 6px 10px;
+  background: rgba(251, 249, 244, 0.96);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border-strong);
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  box-shadow: -4px 4px 14px rgba(20, 16, 14, 0.2);
+  color: var(--text-primary);
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.drawer-cbar-bookmark:hover {
+  background: #fff;
+  color: var(--char-theme, var(--accent-crimson));
+}
+
+/* 窄桌面端 (<1100px) 空间收敛 */
+@media (max-width: 1099px) {
+  .drawer-breakout-dock[data-char-id="tokisaka-yukari"] .drawer-breakout-sprite,
+  .drawer-breakout-dock[data-char-id="kuchiki-toko"] .drawer-breakout-sprite,
+  .drawer-breakout-dock[data-char-id="kozuki-kazuna"] .drawer-breakout-sprite {
+    height: clamp(280px, 46vh, 380px);
+    max-width: calc(100vw - min(600px, 96vw) - 20px);
+  }
+}
+
+/* 移动端 (<768px) 隐藏悬停老照片与侧边破框大立绘，保持 Bottom Sheet 清爽无遮挡 */
+@media (max-width: 767px) {
+  .map-seal-badge {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+  }
+
+  .map-photo-preview,
+  .drawer-breakout-dock,
+  .drawer-companion-bar {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-seal-badge {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .map-photo-preview,
+  .drawer-breakout-dock {
+    transition: opacity 120ms ease;
+    transform: none;
+  }
+}
+
+/* ==================== 全屏街景云巡礼 & ADV 同游视口 ==================== */
+.sv-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background: #171412;
+  display: flex;
+  flex-direction: column;
+}
+
+.sv-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #1a1715;
+}
+
+.sv-iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  z-index: 1;
+  background: #1a1715;
+}
+
+.sv-stage.is-dragging-sprite .sv-iframe {
+  pointer-events: none;
+}
+
+.sv-loading-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(23, 20, 18, 0.84);
+  padding: 20px;
+}
+
+.sv-loading-card {
+  max-width: 380px;
+  background: rgba(251, 249, 244, 0.96);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  text-align: center;
+  box-shadow: var(--shadow-md);
+}
+
+.sv-loading-title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.sv-loading-desc {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* 拖动模式透明接管层 */
+.sv-drag-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  cursor: grab;
+  background: rgba(23, 20, 18, 0.08);
+  touch-action: none;
+}
+
+.sv-drag-shield.is-grabbing {
+  cursor: grabbing;
+}
+
+/* 街景上方 2D 角色立绘层（严格 pointer-events: none） */
+.sv-companion-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+.sv-companion-transform {
+  position: absolute;
+  bottom: 0;
+  right: 4%;
+  height: min(42vh, 380px);
+  width: auto;
+  transform-origin: bottom center;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 街景模式跨角色体量校准，为实景留出充足呼吸感 */
+.sv-companion-transform[data-char-id="tokisaka-yukari"] {
+  height: min(44vh, 390px);
+}
+
+.sv-companion-transform[data-char-id="kuchiki-toko"] {
+  height: min(42vh, 375px);
+}
+
+.sv-companion-transform[data-char-id="kozuki-kazuna"] {
+  height: min(37vh, 330px);
+  max-width: min(34vw, 295px);
+}
+
+.sv-companion-transform .companion-breathe-wrap {
+  filter: drop-shadow(0 6px 14px rgba(24, 20, 17, 0.28));
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 88%, transparent 100%);
+}
+
+.sv-companion-host {
+  height: 100%;
+  width: auto;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 顶部昭和风半透明工具栏 */
+.sv-top-bar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.sv-top-left,
+.sv-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+  background: rgba(28, 24, 22, 0.8);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(223, 215, 200, 0.24);
+  border-radius: var(--radius-md);
+  padding: 5px 8px;
+  color: #f6f2e9;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+
+.sv-spot-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.sv-spot-name {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fbf9f4;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sv-grade-chip {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(142, 46, 58, 0.72);
+  color: #fbf9f4;
+  border: 1px solid rgba(255, 220, 224, 0.28);
+  white-space: nowrap;
+}
+
+.sv-ctrl-btn {
+  appearance: none;
+  border: 1px solid rgba(223, 215, 200, 0.3);
+  background: rgba(251, 249, 244, 0.1);
+  color: #f6f2e9;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.sv-ctrl-btn:hover {
+  background: rgba(251, 249, 244, 0.22);
+  border-color: rgba(251, 249, 244, 0.55);
+}
+
+.sv-ctrl-btn.active {
+  background: var(--accent-crimson);
+  border-color: #d67682;
+  color: #fff;
+}
+
+.sv-btn-close {
+  background: rgba(142, 46, 58, 0.85);
+  border-color: rgba(235, 168, 176, 0.45);
+  color: #fff;
+}
+
+.sv-btn-close:hover {
+  background: var(--accent-crimson-hover);
+}
+
+.sv-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(223, 215, 200, 0.2);
+}
+
+.sv-pill-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #e6dfd2;
+  font-family: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.sv-pill-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.sv-pill-btn.active {
+  background: var(--pill-active-bg, var(--accent-crimson));
+  color: #fff;
+  font-weight: 600;
+}
+
+.sv-outfit-group {
+  border-color: rgba(214, 188, 147, 0.35);
+}
+
+/* 立绘位置与缩放调整浮窗 */
+.sv-adjust-wrap {
+  position: relative;
+}
+
+.sv-adjust-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 228px;
+  background: rgba(28, 24, 22, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(223, 215, 200, 0.32);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  color: #f6f2e9;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  z-index: 8;
+}
+
+.sv-adjust-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.sv-adjust-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sv-adjust-check input {
+  accent-color: var(--accent-crimson);
+  margin: 0;
+}
+
+.sv-adjust-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent-crimson);
+}
+
+.sv-adjust-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  min-width: 36px;
+  text-align: right;
+}
+
+.sv-adjust-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sv-mini-btn {
+  appearance: none;
+  border: 1px solid rgba(223, 215, 200, 0.3);
+  background: transparent;
+  color: #e6dfd2;
+  font-family: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.sv-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+/* 隐藏 UI 恢复按钮 */
+.sv-restore-ui-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 7;
+  appearance: none;
+  border: 1px solid rgba(223, 215, 200, 0.4);
+  background: rgba(28, 24, 22, 0.72);
+  backdrop-filter: blur(6px);
+  color: #fbf9f4;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.sv-restore-ui-btn:hover {
+  background: rgba(142, 46, 58, 0.9);
+}
+
+/* 底部极简机位与视角说明条 */
+.sv-bottom-bar {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  width: min(520px, calc(100vw - 32px));
+  z-index: 5;
+  background: rgba(26, 22, 20, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(223, 215, 200, 0.26);
+  border-left: 3px solid var(--sv-accent, var(--accent-crimson));
+  border-radius: var(--radius-md);
+  color: #f6f2e9;
+  padding: 8px 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+.sv-bottom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sv-speaker-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sv-speaker-tag {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  color: #f3e4d0;
+}
+
+.sv-collapse-btn {
+  appearance: none;
+  border: 1px solid rgba(223, 215, 200, 0.28);
+  background: transparent;
+  color: #ded6c8;
+  font-family: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.sv-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.sv-bottom-body {
+  margin-top: 6px;
+}
+
+.sv-view-note {
+  font-size: 12px;
+  color: #ded6c8;
+  line-height: 1.5;
+}
+
+.sv-modal.is-ui-hidden .sv-top-bar,
+.sv-modal.is-ui-hidden .sv-bottom-bar {
+  display: none !important;
+}
+
+/* ==================== 移动端街景与立绘适配 (< 768px) ==================== */
+@media (max-width: 767px) {
+  .companion-global-toggle {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .sv-top-bar {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+
+  .sv-top-left,
+  .sv-top-right {
+    width: 100%;
+    padding: 5px 7px;
+    gap: 5px;
+  }
+
+  .sv-spot-name {
+    max-width: 165px;
+    font-size: 12.5px;
+  }
+
+  .sv-ctrl-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+    min-height: 30px;
+  }
+
+  .sv-pill-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+    min-height: 28px;
+  }
+
+  .sv-companion-transform {
+    right: 2%;
+    height: min(33vh, 245px);
+  }
+
+  .sv-companion-transform[data-char-id="tokisaka-yukari"] {
+    height: min(34vh, 250px);
+  }
+
+  .sv-companion-transform[data-char-id="kuchiki-toko"] {
+    height: min(32vh, 238px);
+  }
+
+  .sv-companion-transform[data-char-id="kozuki-kazuna"] {
+    height: min(28vh, 208px);
+    max-width: 44vw;
+  }
+
+  .sv-bottom-bar {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    padding: 8px 11px;
+  }
+
+  .sv-adjust-popover {
+    right: auto;
+    left: 0;
+    width: min(230px, 86vw);
   }
 }

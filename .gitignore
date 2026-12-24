@@ -11,7 +11,22 @@ web/assets/*.jpeg
 web/assets/*.png
 web/assets/*.webp
 
-# Temporary caches & Python artifacts
+# Never commit commercial/unpacked character sprites (recursive guard)
+web/assets/characters/**/*.webp
+web/assets/characters/**/*.png
+web/assets/characters/**/*.bmp
+!web/assets/characters/**/.gitkeep
+web/characters/**/*.webp
+web/characters/**/*.png
+web/characters/**/*.bmp
+!web/characters/**/.gitkeep
+raw/characters/**/*.webp
+raw/characters/**/*.png
+raw/characters/**/*.bmp
+!raw/characters/**/.gitkeep
+
+# Temporary caches, local dev drafts & Python artifacts
+raw/_local_dev/
 raw/*.tmp
 raw/*.cache
 __pycache__/
