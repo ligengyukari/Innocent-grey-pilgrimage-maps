@@ -13,7 +13,7 @@
   const BASE_CANDIDATES =
     (CATALOG && Array.isArray(CATALOG.asset_base_candidates) && CATALOG.asset_base_candidates.length
       ? CATALOG.asset_base_candidates
-      : ["./assets_local/characters", "./assets/characters", "./characters"]
+      : ["./assets/characters", "./assets_local/characters", "./characters"]
     ).map((b) => String(b).replace(/\/+$/, ""));
 
   const CHARACTERS = (CATALOG && Array.isArray(CATALOG.characters) ? CATALOG.characters : []).slice();

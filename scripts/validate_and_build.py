@@ -184,7 +184,7 @@ def validate_characters(char_data: Dict[str, Any]) -> Tuple[List[str], List[str]
                 elif bases:
                     found = any((WEB_DIR / base / st_path).exists() for base in bases)
                     if not found:
-                        warnings.append(f"立绘文件未在本地挂载目录检出（公开仓库/CI 预期行为）：{st_path}")
+                        warnings.append(f"立绘文件未找到（前端将自动无图降级）：{st_path}")
 
         def_outfit = ch.get("default_outfit")
         if isinstance(def_outfit, str) and def_outfit.strip() and def_outfit not in outfit_ids:

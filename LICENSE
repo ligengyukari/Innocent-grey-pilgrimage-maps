@@ -19,3 +19,21 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Scope & Third-Party Assets Exclusion
+
+1. The MIT License above applies strictly to the original source code of this
+   repository (`web/*.html`, `web/*.css`, `web/*.js`, `scripts/`, `.github/`).
+2. Original pilgrimage research text and structured datasets are licensed
+   separately under CC BY-NC-SA 4.0 (see `LICENSE-DATA`).
+3. Third-party intellectual property and character visual assets under
+   `web/assets/characters/` are explicitly EXCLUDED from this MIT License and
+   from CC BY-NC-SA 4.0. All rights, titles, and copyrights to the works
+   (*Cartagra*, *Kara no Shoujo*, *Kara no Shoujo 2*, *Kara no Shoujo 3*),
+   characters, and original artwork belong exclusively to Innocent Grey
+   (Gungnir Inc. / 有限会社グングニル). These assets are included solely for
+   non-commercial fan pilgrimage appreciation and may NOT be used commercially,
+   sold, or sublicensed. Upon request from the rights holder, any such assets
+   will be removed promptly (see Takedown Policy in README.md).

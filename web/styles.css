@@ -1272,7 +1272,13 @@ body {
   justify-content: center;
 }
 
-/* 重构后的高辨识度地图标记（彻底取消白虚线！） */
+/* 重构后的高辨识度地图标记（彻底取消白虚线！支持随地图缩放等比适配） */
+.custom-pin-wrapper {
+  background: transparent;
+  border: none;
+  overflow: visible !important;
+}
+
 .custom-pin {
   position: relative;
   width: 28px;
@@ -1282,12 +1288,15 @@ body {
   justify-content: center;
   border: 2px solid #fff;
   box-shadow: 0 3px 9px rgba(35, 31, 29, 0.34);
-  transition: transform 0.16s ease;
+  transform: scale(var(--pin-scale, 1));
+  transform-origin: center center;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
   color: #fff;
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1;
+  overflow: visible;
 }
 
 /* 主线一：原CG取景巡礼 — 经典圆形标记 */
@@ -1310,15 +1319,16 @@ body {
 }
 
 .custom-pin.pin-selected {
-  transform: scale(1.24);
+  transform: scale(calc(var(--pin-scale, 1) * 1.14));
   border-color: #ffe28a !important;
-  box-shadow: 0 0 0 4px rgba(142, 46, 58, 0.35), 0 4px 14px rgba(35, 31, 29, 0.42);
+  box-shadow: 0 0 0 3px rgba(142, 46, 58, 0.32), 0 4px 12px rgba(35, 31, 29, 0.38);
 }
 
 .pin-question-badge {
   position: absolute;
   top: -6px;
   right: -6px;
+  z-index: 3;
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -1338,11 +1348,55 @@ body {
   position: absolute;
   bottom: -4px;
   right: -4px;
+  z-index: 3;
   width: 11px;
   height: 11px;
   border-radius: 50%;
   background: #2f7d4c;
   border: 1.5px solid #fff;
+}
+
+/* 附着于标点右上外缘的极简昭和角色印章（与标点同体同比例缩放，永不被选中放大遮挡） */
+.pin-seal-badge {
+  position: absolute;
+  top: -11px;
+  right: -11px;
+  z-index: 4;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fbf9f4;
+  color: var(--seal-color, var(--accent-crimson));
+  border: 1.5px solid var(--seal-color, var(--accent-crimson));
+  box-shadow:
+    0 0 0 1.5px #fbf9f4,
+    inset 0 0 0 1px #fbf9f4,
+    inset 0 0 0 1.6px var(--seal-color, var(--accent-crimson)),
+    0 2px 5px rgba(35, 31, 29, 0.28);
+  font-family: var(--font-serif);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+}
+
+.custom-pin:hover .pin-seal-badge {
+  transform: scale(1.08);
+  box-shadow:
+    0 0 0 1.5px #fbf9f4,
+    inset 0 0 0 1px #fbf9f4,
+    inset 0 0 0 1.6px var(--seal-color, var(--accent-crimson)),
+    0 3px 8px rgba(35, 31, 29, 0.34);
+}
+
+.custom-pin.has-seal .pin-question-badge {
+  right: auto;
+  left: -6px;
 }
 
 /* 旅行计划当日顺序标记 */
@@ -1360,6 +1414,9 @@ body {
   align-items: center;
   justify-content: center;
   box-shadow: 0 3px 10px rgba(35, 31, 29, 0.38);
+  transform: scale(var(--pin-scale, 1));
+  transform-origin: center center;
+  transition: transform 0.16s ease;
 }
 
 .plan-map-pin.plan-pin-hist {
@@ -1384,6 +1441,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  transform: scale(var(--cluster-scale, 1));
+  transform-origin: center center;
+  transition: transform 0.16s ease;
 }
 
 .ig-cluster-bubble.cluster-lg {
@@ -2626,54 +2686,7 @@ body {
   }
 }
 
-/* ==================== 模块 A：地图「极简昭和角色印章 + 悬停回形针老照片卡」 ==================== */
-.map-seal-icon {
-  background: transparent;
-  border: none;
-  overflow: visible !important;
-}
-
-.map-seal-badge {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #fbf9f4;
-  color: var(--seal-color, var(--accent-crimson));
-  border: 1.5px solid var(--seal-color, var(--accent-crimson));
-  box-shadow:
-    inset 0 0 0 1.4px #fbf9f4,
-    inset 0 0 0 2.3px var(--seal-color, var(--accent-crimson)),
-    0 2px 6px rgba(35, 31, 29, 0.24);
-  font-family: var(--font-serif);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  user-select: none;
-  opacity: 0;
-  transform: scale(0.86);
-  animation: mapSealAppear 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
-}
-
-.map-seal-badge:hover {
-  transform: scale(1.1);
-  box-shadow:
-    inset 0 0 0 1.4px #fbf9f4,
-    inset 0 0 0 2.3px var(--seal-color, var(--accent-crimson)),
-    0 3px 9px rgba(35, 31, 29, 0.32);
-}
-
-@keyframes mapSealAppear {
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
+/* ==================== 模块 A：地图悬停回形针昭和老照片预告卡 ==================== */
 /* 迷你悬停回形针昭和老照片卡（严控体积 112px 宽，pointer-events: none 不挡相邻标点） */
 .map-photo-preview {
   position: absolute;
@@ -2978,10 +2991,12 @@ body {
 
 /* 移动端 (<768px) 隐藏悬停老照片与侧边破框大立绘，保持 Bottom Sheet 清爽无遮挡 */
 @media (max-width: 767px) {
-  .map-seal-badge {
-    width: 20px;
-    height: 20px;
-    font-size: 10px;
+  .pin-seal-badge {
+    width: 17px;
+    height: 17px;
+    top: -10px;
+    right: -10px;
+    font-size: 9px;
   }
 
   .map-photo-preview,
@@ -2992,12 +3007,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .map-seal-badge {
-    animation: none;
-    opacity: 1;
-    transform: none;
-  }
-
   .map-photo-preview,
   .drawer-breakout-dock {
     transition: opacity 120ms ease;

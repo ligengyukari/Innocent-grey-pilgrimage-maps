@@ -222,11 +222,8 @@
   let clusterGroup = null;
   let routeLayerGroup = null;
   let planLayerGroup = null;
-  let mapCompanionLayerGroup = null;
   const markersById = new Map();
   let toastTimer = null;
-  let mapCompanionSyncTimer = null;
-  let mapCompanionSyncToken = 0;
   let hoverPhotoTimer = null;
   let hoverPhotoToken = 0;
   let activeHoverSpotId = null;
@@ -929,7 +926,6 @@
     tileLayers.pale.addTo(map);
     routeLayerGroup = L.layerGroup().addTo(map);
     planLayerGroup = L.layerGroup().addTo(map);
-    mapCompanionLayerGroup = L.layerGroup().addTo(map);
 
     if (typeof L.markerClusterGroup === "function") {
       clusterGroup = L.markerClusterGroup({
@@ -949,28 +945,47 @@
         }
       });
       clusterGroup.addTo(map);
-      clusterGroup.on("animationend spiderfied unspiderfied", scheduleSyncMapCompanions);
     } else {
       clusterGroup = L.layerGroup().addTo(map);
     }
 
-    map.on("moveend zoomend", scheduleSyncMapCompanions);
+    map.on("zoomend", syncMapZoomScale);
     map.on("movestart zoomstart click", hideMapPhotoPreview);
+    syncMapZoomScale();
+  }
+
+  function syncMapZoomScale() {
+    if (!map || !els.mapStage) return;
+    const z = map.getZoom();
+    const isMobile = window.innerWidth <= 767;
+    let pinScale = 1;
+    let clusterScale = 1;
+    if (z <= 7) {
+      pinScale = isMobile ? 0.78 : 0.82;
+      clusterScale = isMobile ? 0.84 : 0.88;
+    } else if (z <= 10) {
+      pinScale = isMobile ? 0.86 : 0.91;
+      clusterScale = isMobile ? 0.9 : 0.94;
+    } else if (z <= 13) {
+      pinScale = isMobile ? 0.94 : 1.0;
+      clusterScale = isMobile ? 0.95 : 1.0;
+    } else if (z <= 15) {
+      pinScale = isMobile ? 1.0 : 1.05;
+      clusterScale = isMobile ? 0.98 : 1.03;
+    } else {
+      pinScale = isMobile ? 1.04 : 1.08;
+      clusterScale = isMobile ? 1.0 : 1.05;
+    }
+    els.mapStage.style.setProperty("--pin-scale", String(pinScale));
+    els.mapStage.style.setProperty("--cluster-scale", String(clusterScale));
   }
 
   function scheduleSyncMapCompanions() {
-    clearTimeout(mapCompanionSyncTimer);
-    mapCompanionSyncTimer = setTimeout(() => {
-      syncMapCompanions();
-    }, 60);
+    syncMapCompanions();
   }
 
   function clearMapCompanions() {
-    mapCompanionSyncToken += 1;
     hideMapPhotoPreview();
-    if (mapCompanionLayerGroup) {
-      mapCompanionLayerGroup.clearLayers();
-    }
   }
 
   function canUseHoverPhoto() {
@@ -1040,18 +1055,18 @@
     const cardW = 112;
     const cardH = 138;
 
-    // 视口边界自动翻转，严禁被地图容器裁切
+    // 视口边界自动翻转，严禁被地图容器裁切（避让标点与右上角角色印章）
     let flipLeft = false;
-    let left = pt.x + 24;
+    let left = pt.x + 30;
     if (left + cardW + 10 > stageW) {
       flipLeft = true;
-      left = pt.x - cardW - 22;
+      left = pt.x - cardW - 26;
     }
     left = Math.max(8, Math.min(left, stageW - cardW - 8));
 
-    let top = pt.y - cardH - 12;
+    let top = pt.y - cardH - 14;
     if (top < 10) {
-      top = pt.y + 22;
+      top = pt.y + 24;
     }
     top = Math.max(10, Math.min(top, stageH - cardH - 10));
 
@@ -1073,86 +1088,16 @@
   }
 
   /**
-   * 模块 A：在地理路线视图下，于已展开的绑定点位右上角附着极简昭和角色印章（紫 / 冬 / 和）
+   * 模块 A：同步地图标点上的角色印章显示状态（印章与标点一体化渲染，随缩放与选中严格等比联动）
    */
   function syncMapCompanions() {
-    if (!map || !mapCompanionLayerGroup) return;
-    mapCompanionSyncToken += 1;
     hideMapPhotoPreview();
-
-    if (!COMPANION || !state.companionEnabled || state.view !== "map") {
-      mapCompanionLayerGroup.clearLayers();
-      return;
-    }
-
-    const candidates = [];
-    MAP_SEAL_SPOTS.forEach((entry) => {
-      const marker = markersById.get(entry.spotId);
-      const spot = SPOTS_BY_ID.get(entry.spotId);
-      if (!marker || !spot) return;
-
-      if (clusterGroup && typeof clusterGroup.getVisibleParent === "function") {
-        // 仍在聚合气泡内时隐藏印章
-        if (clusterGroup.getVisibleParent(marker) !== marker) return;
-      }
-
-      const latlng = marker.getLatLng();
-      if (!map.getBounds().pad(0.08).contains(latlng)) return;
-
-      const pt = map.latLngToContainerPoint(latlng);
-      candidates.push({ entry, spot, marker, latlng, pt });
-    });
-
-    mapCompanionLayerGroup.clearLayers();
-    if (!candidates.length) return;
-
-    // 密集区微小防叠压保护（仅当两印章间距 < 32px 时避让次优先点位）
-    const placed = [];
-    for (const item of candidates) {
-      const overlaps = placed.some(
-        (p) => Math.abs(p.pt.x - item.pt.x) < 32 && Math.abs(p.pt.y - item.pt.y) < 28
-      );
-      if (!overlaps) placed.push(item);
-    }
-
-    const isMobile = window.innerWidth <= 767;
-    const sealSize = isMobile ? 20 : 22;
-    // 紧贴 28x28 标点右上角微偏移处，绝不遮挡标点数字与颜色
-    const anchorX = isMobile ? -5 : -6;
-    const anchorY = isMobile ? 20 : 22;
-
-    placed.forEach(({ entry, spot, marker, latlng }) => {
-      const meta = SEAL_META[entry.charId];
-      const ch = COMPANION.getCharacter(entry.charId);
-      if (!meta || !ch) return;
-
-      const icon = L.divIcon({
-        className: "map-seal-icon",
-        html: `<div class="map-seal-badge" data-char-id="${escapeHtml(ch.id)}" data-spot-id="${escapeHtml(
-          spot.id
-        )}" style="--seal-color:${escapeHtml(meta.color)};" title="${escapeHtml(ch.name_cn)} · ${escapeHtml(
-          entry.shortLabel
-        )}">${escapeHtml(meta.kanji)}</div>`,
-        iconSize: [sealSize, sealSize],
-        iconAnchor: [anchorX, anchorY]
-      });
-
-      const sealMarker = L.marker(latlng, {
-        icon,
-        zIndexOffset: 420,
-        keyboard: false
-      });
-
-      sealMarker.on("mouseover", () => scheduleMapPhotoPreview(entry, marker));
-      sealMarker.on("mouseout", () => {
-        if (activeHoverSpotId === entry.spotId) hideMapPhotoPreview();
-      });
-      sealMarker.on("click", () => {
-        hideMapPhotoPreview();
-        selectSpot(spot.id, { openDrawer: true, scrollCard: true, panMap: false });
-      });
-
-      sealMarker.addTo(mapCompanionLayerGroup);
+    if (!map || state.view !== "map") return;
+    markersById.forEach((marker, id) => {
+      const spot = SPOTS_BY_ID.get(id);
+      if (!spot) return;
+      marker.setIcon(createCatalogPinIcon(spot, id === state.selectedSpotId));
+      marker.setZIndexOffset(id === state.selectedSpotId ? 700 : 200);
     });
   }
 
@@ -1175,16 +1120,29 @@
     const checkDot = isSpotChecked(spot.id) ? '<i class="pin-check-dot" title="已打卡"></i>' : "";
     const qBadge = isLow ? '<i class="pin-question-badge" title="低置信度/存疑">?</i>' : "";
 
+    let sealBadge = "";
+    if (COMPANION && state.companionEnabled && state.view === "map") {
+      const sealEntry = MAP_SEAL_BY_SPOT.get(spot.id);
+      const meta = sealEntry && SEAL_META[sealEntry.charId];
+      const ch = sealEntry && COMPANION.getCharacter(sealEntry.charId);
+      if (sealEntry && meta && ch) {
+        sealBadge = `<i class="pin-seal-badge" data-char-id="${escapeHtml(ch.id)}" style="--seal-color:${escapeHtml(
+          meta.color
+        )};" title="${escapeHtml(ch.name_cn)} · ${escapeHtml(sealEntry.shortLabel)}">${escapeHtml(meta.kanji)}</i>`;
+      }
+    }
+
     const shapeClass = isHist ? "pin-hist" : "pin-cg";
     const lowClass = isLow ? "pin-low-conf" : "";
     const selClass = isSelected ? "pin-selected" : "";
+    const sealClass = sealBadge ? "has-seal" : "";
 
     return L.divIcon({
       className: "custom-pin-wrapper",
-      html: `<div class="custom-pin ${shapeClass} ${lowClass} ${selClass}" style="background:${bg};"><span>${label}</span>${qBadge}${checkDot}</div>`,
+      html: `<div class="custom-pin ${shapeClass} ${lowClass} ${selClass} ${sealClass}" style="background:${bg};"><span>${label}</span>${qBadge}${checkDot}${sealBadge}</div>`,
       iconSize: [28, 28],
       iconAnchor: [14, 14],
-      popupAnchor: [0, -16]
+      popupAnchor: [0, -18]
     });
   }
 
@@ -1276,18 +1234,20 @@
       marker.on("popupopen", () => bindPopupButtons(spot.id));
 
       const sealEntry = MAP_SEAL_BY_SPOT.get(spot.id);
-      if (sealEntry) {
-        marker.on("mouseover", () => scheduleMapPhotoPreview(sealEntry, marker));
-        marker.on("mouseout", () => {
-          if (activeHoverSpotId === spot.id) hideMapPhotoPreview();
-        });
-      }
+      marker.on("mouseover", () => {
+        if (spot.id !== state.selectedSpotId) marker.setZIndexOffset(580);
+        if (sealEntry) scheduleMapPhotoPreview(sealEntry, marker);
+      });
+      marker.on("mouseout", () => {
+        if (spot.id !== state.selectedSpotId) marker.setZIndexOffset(200);
+        if (sealEntry && activeHoverSpotId === spot.id) hideMapPhotoPreview();
+      });
 
       clusterGroup.addLayer(marker);
       markersById.set(spot.id, marker);
     });
 
-    scheduleSyncMapCompanions();
+    syncMapZoomScale();
 
     // 底部图例：主线形状 + 低置信度标识 + 活跃片区色标
     const activeAreas = Array.from(new Set(spots.map((s) => s.area))).slice(0, 12);
@@ -3124,6 +3084,7 @@
       const nextBucket = window.innerWidth < 768 ? "mob" : window.innerWidth < 1100 ? "narrow" : "wide";
       if (nextBucket !== lastResizeBucket) {
         lastResizeBucket = nextBucket;
+        syncMapZoomScale();
         scheduleSyncMapCompanions();
         if (state.selectedSpotId && els.detailDrawer.classList.contains("open") && !state.sv.open) {
           if (nextBucket === "mob") {

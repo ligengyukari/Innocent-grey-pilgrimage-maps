@@ -5,17 +5,15 @@ dist/
 web/assets_local/*
 !web/assets_local/.gitkeep
 
-# Legacy local asset drop-ins (keep README only)
+# Legacy local asset drop-ins at root of web/assets/ (keep README & tracked web/assets/characters/*.webp)
 web/assets/*.jpg
 web/assets/*.jpeg
 web/assets/*.png
 web/assets/*.webp
 
-# Never commit commercial/unpacked character sprites (recursive guard)
-web/assets/characters/**/*.webp
+# Ignore uncompressed source exports and alternate local sprite directories
 web/assets/characters/**/*.png
 web/assets/characters/**/*.bmp
-!web/assets/characters/**/.gitkeep
 web/characters/**/*.webp
 web/characters/**/*.png
 web/characters/**/*.bmp
